@@ -5,7 +5,6 @@ import {
 } from "./preferences-store";
 import type {
   AgentMemoryMode,
-  AgentRuntimeChoice,
   BrainMode,
   ExternalBrainTier,
   Os1Mood,
@@ -13,7 +12,6 @@ import type {
   SttProviderChoice,
   TtsProviderChoice,
   VoiceChatSettings,
-  WainaoTtsModel,
 } from "./types";
 
 export interface VoiceChatPluginInfo {
@@ -61,24 +59,10 @@ export function mountVoiceChatSettingsView(
               <select class="vc-select" data-brain-mode data-i18n-aria-label="settings.brainMode" aria-label="">
                 <option value="agent-service" data-i18n="settings.brainModeAgent"></option>
                 <option value="external-brain" data-i18n="settings.brainModeExternal"></option>
-                <option value="custom-openai" data-i18n="settings.brainModeCustom"></option>
               </select>
             </label>
 
-            <label class="vc-row" data-group-agent>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.agentRuntime"></div>
-                <div class="vc-row-hint" data-i18n="settings.agentRuntimeHint"></div>
-              </div>
-              <select class="vc-select" data-agent-runtime data-i18n-aria-label="settings.agentRuntime" aria-label="">
-                <option value="auto" data-i18n="settings.runtimeAuto"></option>
-                <option value="pi" data-i18n="settings.runtimePi"></option>
-                <option value="dsh" data-i18n="settings.runtimeDsh"></option>
-                <option value="codex" data-i18n="settings.runtimeCodex"></option>
-              </select>
-            </label>
-
-            <label class="vc-row" data-group-agent>
+            <label class="vc-row">
               <div class="vc-row-copy">
                 <div class="vc-row-title" data-i18n="settings.agentMemory"></div>
                 <div class="vc-row-hint" data-i18n="settings.agentMemoryHint"></div>
@@ -88,6 +72,14 @@ export function mountVoiceChatSettingsView(
                 <option value="one-shot" data-i18n="settings.memoryOneShot"></option>
               </select>
             </label>
+
+            <div class="vc-row" data-group-agent>
+              <div class="vc-row-copy">
+                <div class="vc-row-title" data-i18n="settings.enableAgentTools"></div>
+                <div class="vc-row-hint" data-i18n="settings.enableAgentToolsHint"></div>
+              </div>
+              <button class="vc-toggle" type="button" role="switch" data-agent-tools-toggle data-i18n-aria-label="settings.enableAgentTools" aria-label=""><i></i></button>
+            </div>
 
             <div class="vc-row" data-group-agent>
               <div class="vc-row-copy">
@@ -108,31 +100,7 @@ export function mountVoiceChatSettingsView(
               </select>
             </label>
 
-            <label class="vc-row" data-group-custom hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.customBaseUrl"></div>
-                <div class="vc-row-hint" data-i18n="settings.customBaseUrlHint"></div>
-              </div>
-              <input class="vc-input" type="url" data-custom-base-url spellcheck="false" autocomplete="off" />
-            </label>
-
-            <label class="vc-row" data-group-custom hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.customModel"></div>
-                <div class="vc-row-hint" data-i18n="settings.customModelHint"></div>
-              </div>
-              <input class="vc-input" type="text" data-custom-model spellcheck="false" autocomplete="off" />
-            </label>
-
-            <label class="vc-row" data-group-custom hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.customApiKey"></div>
-                <div class="vc-row-hint" data-i18n="settings.customApiKeyHint"></div>
-              </div>
-              <input class="vc-input" type="password" data-custom-api-key data-i18n-placeholder="settings.customApiKeyPlaceholder" autocomplete="off" />
-            </label>
-
-            <div class="vc-row" data-group-custom hidden>
+            <div class="vc-row">
               <div class="vc-row-copy">
                 <div class="vc-row-title" data-i18n="settings.disableThinking"></div>
                 <div class="vc-row-hint" data-i18n="settings.disableThinkingHint"></div>
@@ -163,9 +131,8 @@ export function mountVoiceChatSettingsView(
                 <div class="vc-row-hint" data-i18n="settings.sttProviderHint"></div>
               </div>
               <select class="vc-select" data-stt-provider data-i18n-aria-label="settings.sttProvider" aria-label="">
-                <option value="voice-plugin" data-i18n="settings.sttVoicePlugin"></option>
                 <option value="host-sensevoice" data-i18n="settings.sttHostClips"></option>
-                <option value="local-bridge" data-i18n="settings.sttLocalBridge"></option>
+                <option value="voice-plugin" data-i18n="settings.sttVoicePlugin"></option>
               </select>
             </label>
 
@@ -179,14 +146,6 @@ export function mountVoiceChatSettingsView(
                 <option value="zh" data-i18n="settings.langZh"></option>
                 <option value="en" data-i18n="settings.langEn"></option>
               </select>
-            </label>
-
-            <label class="vc-row" data-group-stt-bridge hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.localBridgeUrl"></div>
-                <div class="vc-row-hint" data-i18n="settings.localBridgeUrlHint"></div>
-              </div>
-              <input class="vc-input" type="url" data-local-bridge-url spellcheck="false" autocomplete="off" />
             </label>
 
             <div class="vc-row">
@@ -210,64 +169,16 @@ export function mountVoiceChatSettingsView(
               </div>
               <select class="vc-select" data-tts-provider data-i18n-aria-label="settings.ttsProvider" aria-label="">
                 <option value="system-speech" data-i18n="settings.ttsSystem"></option>
-                <option value="wainao-gateway" data-i18n="settings.ttsWainao"></option>
-                <option value="fish-audio" data-i18n="settings.ttsFish"></option>
-                <option value="minimax" data-i18n="settings.ttsMinimax"></option>
-                <option value="openai-compatible" data-i18n="settings.ttsOpenai"></option>
+                <option value="local-tts" data-i18n="settings.ttsLocalPlugin"></option>
               </select>
             </label>
 
-            <label class="vc-row" data-group-tts-wainao hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.wainaoTtsModel"></div>
-                <div class="vc-row-hint" data-i18n="settings.wainaoTtsModelHint"></div>
-              </div>
-              <select class="vc-select" data-wainao-model data-i18n-aria-label="settings.wainaoTtsModel" aria-label="">
-                <option value="CosyVoice2">CosyVoice2</option>
-                <option value="qwen3-tts-flash">qwen3-tts-flash</option>
-                <option value="step-tts-mini">step-tts-mini</option>
-                <option value="qwen-audio-3.0-tts-flash">qwen-audio-3.0-tts-flash</option>
-              </select>
-            </label>
-
-            <label class="vc-row" data-group-tts-wainao hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.wainaoProjectId"></div>
-                <div class="vc-row-hint" data-i18n="settings.wainaoProjectIdHint"></div>
-              </div>
-              <input class="vc-input" type="text" data-wainao-project spellcheck="false" autocomplete="off" />
-            </label>
-
-            <label class="vc-row" data-group-tts-endpoint hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.ttsEndpoint"></div>
-                <div class="vc-row-hint" data-i18n="settings.ttsEndpointHint"></div>
-              </div>
-              <input class="vc-input" type="url" data-tts-endpoint spellcheck="false" autocomplete="off" />
-            </label>
-
-            <label class="vc-row" data-group-tts-model hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.ttsModel"></div>
-                <div class="vc-row-hint" data-i18n="settings.ttsModelHint"></div>
-              </div>
-              <input class="vc-input" type="text" data-tts-model spellcheck="false" autocomplete="off" />
-            </label>
-
-            <label class="vc-row">
+            <label class="vc-row" data-group-tts-voice>
               <div class="vc-row-copy">
                 <div class="vc-row-title" data-i18n="settings.ttsVoiceId"></div>
                 <div class="vc-row-hint" data-i18n="settings.ttsVoiceIdHint"></div>
               </div>
               <input class="vc-input" type="text" data-tts-voice data-i18n-placeholder="settings.ttsVoicePlaceholder" spellcheck="false" autocomplete="off" />
-            </label>
-
-            <label class="vc-row" data-group-tts-key hidden>
-              <div class="vc-row-copy">
-                <div class="vc-row-title" data-i18n="settings.ttsApiKey"></div>
-                <div class="vc-row-hint" data-i18n="settings.ttsApiKeyHint"></div>
-              </div>
-              <input class="vc-input" type="password" data-tts-key data-i18n-placeholder="settings.customApiKeyPlaceholder" autocomplete="off" />
             </label>
 
             <label class="vc-row">
@@ -300,13 +211,13 @@ export function mountVoiceChatSettingsView(
             <div class="vc-row vc-row-stack">
               <div class="vc-row-title" data-i18n="settings.moodLabel"></div>
               <div class="vc-mood-grid" role="radiogroup" data-i18n-aria-label="settings.moodLabel" aria-label="">
-                <button class="vc-mood-card" type="button" role="radio" data-mood-choice="os1-auto">
-                  <span class="vc-mood-swatch vc-swatch-auto" aria-hidden="true"></span>
-                  <span data-i18n="settings.moodOs1Auto"></span>
-                </button>
                 <button class="vc-mood-card" type="button" role="radio" data-mood-choice="os1-crimson">
                   <span class="vc-mood-swatch vc-swatch-crimson" aria-hidden="true"></span>
                   <span data-i18n="settings.moodOs1Crimson"></span>
+                </button>
+                <button class="vc-mood-card" type="button" role="radio" data-mood-choice="os1-auto">
+                  <span class="vc-mood-swatch vc-swatch-auto" aria-hidden="true"></span>
+                  <span data-i18n="settings.moodOs1Auto"></span>
                 </button>
                 <button class="vc-mood-card" type="button" role="radio" data-mood-choice="host">
                   <span class="vc-mood-swatch vc-swatch-host" aria-hidden="true"></span>
@@ -375,28 +286,19 @@ export function mountVoiceChatSettingsView(
   `;
 
   const brainModeSelect = root.querySelector<HTMLSelectElement>("[data-brain-mode]")!;
-  const agentRuntimeSelect = root.querySelector<HTMLSelectElement>("[data-agent-runtime]")!;
   const agentMemorySelect = root.querySelector<HTMLSelectElement>("[data-agent-memory]")!;
+  const agentToolsToggle = root.querySelector<HTMLButtonElement>("[data-agent-tools-toggle]")!;
   const fillerToggle = root.querySelector<HTMLButtonElement>("[data-filler-toggle]")!;
   const externalTierSelect = root.querySelector<HTMLSelectElement>("[data-external-tier]")!;
-  const customBaseUrlInput = root.querySelector<HTMLInputElement>("[data-custom-base-url]")!;
-  const customModelInput = root.querySelector<HTMLInputElement>("[data-custom-model]")!;
-  const customApiKeyInput = root.querySelector<HTMLInputElement>("[data-custom-api-key]")!;
   const disableThinkingToggle = root.querySelector<HTMLButtonElement>("[data-disable-thinking]")!;
   const systemPromptArea = root.querySelector<HTMLTextAreaElement>("[data-system-prompt]")!;
   const restorePromptBtn = root.querySelector<HTMLButtonElement>("[data-restore-prompt]")!;
 
   const sttProviderSelect = root.querySelector<HTMLSelectElement>("[data-stt-provider]")!;
   const sttLanguageSelect = root.querySelector<HTMLSelectElement>("[data-stt-language]")!;
-  const localBridgeUrlInput = root.querySelector<HTMLInputElement>("[data-local-bridge-url]")!;
 
   const ttsProviderSelect = root.querySelector<HTMLSelectElement>("[data-tts-provider]")!;
-  const wainaoModelSelect = root.querySelector<HTMLSelectElement>("[data-wainao-model]")!;
-  const wainaoProjectInput = root.querySelector<HTMLInputElement>("[data-wainao-project]")!;
-  const ttsEndpointInput = root.querySelector<HTMLInputElement>("[data-tts-endpoint]")!;
-  const ttsModelInput = root.querySelector<HTMLInputElement>("[data-tts-model]")!;
   const ttsVoiceInput = root.querySelector<HTMLInputElement>("[data-tts-voice]")!;
-  const ttsKeyInput = root.querySelector<HTMLInputElement>("[data-tts-key]")!;
   const ttsSpeedSelect = root.querySelector<HTMLSelectElement>("[data-tts-speed]")!;
   const clauseStreamingToggle = root.querySelector<HTMLButtonElement>("[data-clause-streaming]")!;
 
@@ -457,22 +359,11 @@ export function mountVoiceChatSettingsView(
     brainModeSelect.value = s.brain.mode;
     showGroup("[data-group-agent]", s.brain.mode === "agent-service");
     showGroup("[data-group-external]", s.brain.mode === "external-brain");
-    showGroup("[data-group-custom]", s.brain.mode === "custom-openai");
 
-    agentRuntimeSelect.value = s.brain.agentRuntime;
     agentMemorySelect.value = s.brain.agentMemory;
+    setToggleState(agentToolsToggle, s.brain.enableAgentTools);
     setToggleState(fillerToggle, s.brain.fillerOnToolCall);
     externalTierSelect.value = s.brain.externalBrainTier;
-
-    if (root.ownerDocument.activeElement !== customBaseUrlInput) {
-      customBaseUrlInput.value = s.brain.customBaseUrl;
-    }
-    if (root.ownerDocument.activeElement !== customModelInput) {
-      customModelInput.value = s.brain.customModel;
-    }
-    if (root.ownerDocument.activeElement !== customApiKeyInput) {
-      customApiKeyInput.value = s.brain.customApiKey;
-    }
     setToggleState(disableThinkingToggle, s.brain.disableThinking);
     if (root.ownerDocument.activeElement !== systemPromptArea) {
       systemPromptArea.value = s.brain.systemPrompt;
@@ -480,44 +371,11 @@ export function mountVoiceChatSettingsView(
 
     sttProviderSelect.value = s.stt.provider;
     sttLanguageSelect.value = s.stt.language;
-    showGroup("[data-group-stt-bridge]", s.stt.provider === "local-bridge");
-    if (root.ownerDocument.activeElement !== localBridgeUrlInput) {
-      localBridgeUrlInput.value = s.stt.localBridgeUrl;
-    }
 
     ttsProviderSelect.value = s.tts.provider;
-    const isWainao = s.tts.provider === "wainao-gateway";
-    const isOpenaiCompat = s.tts.provider === "openai-compatible";
-    const isCloudKeyTts =
-      s.tts.provider === "wainao-gateway" ||
-      s.tts.provider === "fish-audio" ||
-      s.tts.provider === "minimax" ||
-      s.tts.provider === "openai-compatible";
-    const hasCustomModel =
-      s.tts.provider === "fish-audio" ||
-      s.tts.provider === "minimax" ||
-      s.tts.provider === "openai-compatible";
-
-    showGroup("[data-group-tts-wainao]", isWainao);
-    showGroup("[data-group-tts-endpoint]", isOpenaiCompat);
-    showGroup("[data-group-tts-model]", hasCustomModel);
-    showGroup("[data-group-tts-key]", isCloudKeyTts);
-
-    wainaoModelSelect.value = s.tts.wainaoModel;
-    if (root.ownerDocument.activeElement !== wainaoProjectInput) {
-      wainaoProjectInput.value = s.tts.wainaoProjectId;
-    }
-    if (root.ownerDocument.activeElement !== ttsEndpointInput) {
-      ttsEndpointInput.value = s.tts.endpointUrl;
-    }
-    if (root.ownerDocument.activeElement !== ttsModelInput) {
-      ttsModelInput.value = s.tts.modelId;
-    }
+    showGroup("[data-group-tts-voice]", s.tts.provider === "system-speech");
     if (root.ownerDocument.activeElement !== ttsVoiceInput) {
       ttsVoiceInput.value = s.tts.voiceId;
-    }
-    if (root.ownerDocument.activeElement !== ttsKeyInput) {
-      ttsKeyInput.value = s.tts.apiKey;
     }
     ttsSpeedSelect.value = String(s.tts.speed);
     setToggleState(clauseStreamingToggle, s.tts.clauseStreaming);
@@ -538,18 +396,18 @@ export function mountVoiceChatSettingsView(
     const cur = store.value;
     void persist({ ...cur, brain: { ...cur.brain, mode: brainModeSelect.value as BrainMode } });
   };
-  agentRuntimeSelect.onchange = () => {
-    const cur = store.value;
-    void persist({
-      ...cur,
-      brain: { ...cur.brain, agentRuntime: agentRuntimeSelect.value as AgentRuntimeChoice },
-    });
-  };
   agentMemorySelect.onchange = () => {
     const cur = store.value;
     void persist({
       ...cur,
       brain: { ...cur.brain, agentMemory: agentMemorySelect.value as AgentMemoryMode },
+    });
+  };
+  agentToolsToggle.onclick = () => {
+    const cur = store.value;
+    void persist({
+      ...cur,
+      brain: { ...cur.brain, enableAgentTools: !cur.brain.enableAgentTools },
     });
   };
   fillerToggle.onclick = () => {
@@ -565,18 +423,6 @@ export function mountVoiceChatSettingsView(
       ...cur,
       brain: { ...cur.brain, externalBrainTier: externalTierSelect.value as ExternalBrainTier },
     });
-  };
-  customBaseUrlInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, brain: { ...cur.brain, customBaseUrl: customBaseUrlInput.value } });
-  };
-  customModelInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, brain: { ...cur.brain, customModel: customModelInput.value } });
-  };
-  customApiKeyInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, brain: { ...cur.brain, customApiKey: customApiKeyInput.value } });
   };
   disableThinkingToggle.onclick = () => {
     const cur = store.value;
@@ -607,39 +453,15 @@ export function mountVoiceChatSettingsView(
     const cur = store.value;
     void persist({ ...cur, stt: { ...cur.stt, language: sttLanguageSelect.value as SttLanguageChoice } });
   };
-  localBridgeUrlInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, stt: { ...cur.stt, localBridgeUrl: localBridgeUrlInput.value } });
-  };
 
   // TTS handlers
   ttsProviderSelect.onchange = () => {
     const cur = store.value;
     void persist({ ...cur, tts: { ...cur.tts, provider: ttsProviderSelect.value as TtsProviderChoice } });
   };
-  wainaoModelSelect.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, tts: { ...cur.tts, wainaoModel: wainaoModelSelect.value as WainaoTtsModel } });
-  };
-  wainaoProjectInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, tts: { ...cur.tts, wainaoProjectId: wainaoProjectInput.value } });
-  };
-  ttsEndpointInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, tts: { ...cur.tts, endpointUrl: ttsEndpointInput.value } });
-  };
-  ttsModelInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, tts: { ...cur.tts, modelId: ttsModelInput.value } });
-  };
   ttsVoiceInput.onchange = () => {
     const cur = store.value;
     void persist({ ...cur, tts: { ...cur.tts, voiceId: ttsVoiceInput.value } });
-  };
-  ttsKeyInput.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, tts: { ...cur.tts, apiKey: ttsKeyInput.value } });
   };
   ttsSpeedSelect.onchange = () => {
     const cur = store.value;
@@ -761,6 +583,7 @@ export function mountVoiceChatSettingsView(
     if (feedbackTextFn) feedback.textContent = feedbackTextFn();
   });
 
+  messages.update(root);
   render(store.value);
   renderInfo();
 

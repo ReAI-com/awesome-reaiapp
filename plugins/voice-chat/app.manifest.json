@@ -1,38 +1,39 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.voice-chat",
-  "version": "0.1.0",
-  "publisherId": "4d8a4ddb-2293-4b11-9ef4-3f24f117998c",
+  "version": "0.2.1",
+  "publisherId": "52afa2f4-1e4c-4fca-b43f-2e5585c025eb",
+  "oauthAppId": "1Y2RO97V5d1r4FDhyHqsm5DwMyMcPzm2",
   "name": "语音对话",
-  "description": "极简全双工实时语音对话空间，支持复用本地语音模型、对接底层 Agent 服务与流式语音合成",
+  "description": "极简全双工实时语音对话空间，免手触连续倾听、本地 SenseVoice 识别、Agent 大脑流式推理与语音合成",
   "icon": "assets/icon.png",
   "storeListing": {
     "category": "Official",
-    "tagline": "只有一个随声音揉动的圆环，与 AI 自然实时交谈",
-    "longDescription": "官方实时语音对话插件。界面灵感源自电影《她》（Her）的 OS1 设计：克制一切多余控件，仅以一个随声音韵律揉动、思考时扭转为 ∞ 丝带的有机圆环承载对话。底层将语音识别（优先复用本地 SenseVoice 模型与语音输入法设置）、对话大脑（支持统一 Agent 服务 Pi / DSH / Codex 与外脑流式接口）及流式语音合成彻底解耦，支持随时打断与多轮自然续听。",
+    "tagline": "只有一个随声音起伏的饱满纯白圆环，直接开口与 AI 自然持续交谈",
+    "longDescription": "官方免手触实时语音对话插件。界面参照电影《她》（Her）原片 OS1 设计：饱和暖朱红背景下呈现饱满利落的纯白立体圆环，唤醒时四点收拢绽放、倾听时随真实人声沉稳呼吸、思考时扭转为原片同款横向三叶螺旋白丝带、回应时随语音韵律起伏。底层打通免手触连续收音与停顿自动检测（自动兼容实体键盘近讲麦与系统麦克风热恢复）、本机 SenseVoice-Int8 语音转写、统一 Agent 服务（支持多轮记忆、联网检索与设备感知）与外脑流式模型、以及分句流式语音合成，支持开口或轻触随时打断。",
     "capabilities": [
       {
-        "label": "极简语音空间",
-        "detail": "OS1 风格有机圆环与思考丝带，专注纯声音实时互动与随时打断"
+        "label": "免手触自然续聊",
+        "detail": "打开即连续倾听，说话停顿自动发送，AI 说话时开口或轻触立即打断"
       },
       {
-        "label": "本地语音识别优先",
-        "detail": "复用本机 SenseVoice 模型与语音输入法的收音路由，减少云端依赖"
+        "label": "OS1 橙底立体白环",
+        "detail": "参照电影原片还原暖朱红底色与饱满纯白圆环 / 三叶螺旋丝带，专注纯声音交流"
       },
       {
-        "label": "Agent 大脑解耦",
-        "detail": "对接底层统一 Agent 服务（Pi / DSH / Codex）或外脑极速流式模型"
+        "label": "本地 STT 与 Agent 解耦",
+        "detail": "复用本机 SenseVoice 识别模型，对接统一 Agent 服务或外脑极速流式"
       }
     ],
     "screenshots": [
       {
-        "gradient": "linear-gradient(135deg,#c84635,#e86b54)",
-        "caption": "OS1 极简语音对话：随声音揉动的圆环与随时打断",
+        "gradient": "linear-gradient(135deg,#d04632,#b63220)",
+        "caption": "OS1 极简语音对话：暖朱红底与随声音律动的饱满纯白圆环",
         "hasVideo": false
       },
       {
         "gradient": "linear-gradient(135deg,#fbf6f0,#f2e6db)",
-        "caption": "解耦设置页：大脑 Agent、本地语音识别与流式语音合成独立配置",
+        "caption": "解耦设置页：大脑 Agent、免手触本地语音识别与流式语音合成独立配置",
         "hasVideo": false
       }
     ]
@@ -64,11 +65,32 @@
       "storage.kv@1",
       "commands@1",
       "titlebar.action@1",
-      "metadata.i18n@1"
+      "metadata.i18n@1",
+      "system.tasks@1",
+      "apps.service@1",
+      "audio.capture@1",
+      "audio.clips@1",
+      "cloud.model.invoke@1",
+      "agent.session@2"
     ],
     "hardwareServices": [],
     "appIntents": [],
-    "services": []
+    "services": [
+      {
+        "id": "com.reai.voice/request-text@1",
+        "version": "^1.0.0",
+        "required": false,
+        "purpose": "可选复用「语音输入法」的语音转文字服务",
+        "requiredFor": []
+      },
+      {
+        "id": "com.reai.local-tts/synthesize@1",
+        "version": "^1.0.0",
+        "required": false,
+        "purpose": "可选调用「本地配音」定制音色完成语音合成播报",
+        "requiredFor": []
+      }
+    ]
   },
   "runtime": {
     "components": [
@@ -88,7 +110,71 @@
       }
     ]
   },
-  "permissions": [],
+  "permissions": [
+    {
+      "id": "audio.capture@1",
+      "purpose": "在打开语音对话界面期间开启免手触连续倾听与开口插话打断；暂停或关闭界面时立即释放麦克风消费者",
+      "required": false
+    },
+    {
+      "id": "audio.clips@1",
+      "purpose": "截取当前对话发言音频片段并在本机调用 SenseVoice 模型转成文字；每次识别完成后立即释放片段",
+      "required": false
+    },
+    {
+      "id": "agent.session@2",
+      "purpose": "通过统一 Agent 服务进行多轮语音对话推理与任务答复（使用你的账户模型额度）",
+      "required": false
+    },
+    {
+      "id": "cloud.model.invoke@1",
+      "purpose": "使用你的账户模型额度进行低延迟流式语音对话生成（会产生模型调用用量）",
+      "required": false
+    }
+  ],
+  "requirementsVersion": "1.2",
+  "requirements": [
+    {
+      "id": "runtime.pi-fallback",
+      "displayName": "ReAI Agent Runtime",
+      "kind": "managed_executable",
+      "componentId": "ui",
+      "required": false,
+      "requiredFor": [
+        "capability:agent.session@2"
+      ],
+      "platforms": [
+        "macos",
+        "windows"
+      ],
+      "channels": [
+        "direct"
+      ],
+      "version": {
+        "constraint": ">=0.84.3 <0.85.0"
+      },
+      "probe": {
+        "type": "host_registered",
+        "id": "pi-agent-v2"
+      },
+      "provision": {
+        "mode": "host_managed_resource",
+        "resourceId": "com.reai.runtime.pi",
+        "installPolicy": "optional_on_demand",
+        "requiresConsent": true
+      },
+      "failure": {
+        "componentState": "degraded",
+        "featureState": "blocked",
+        "hostState": "satisfied"
+      },
+      "remediation": {
+        "action": "install_managed_resource",
+        "label": "下载并安装 Agent 模块",
+        "restartRequired": false
+      }
+    }
+  ],
   "network": {
     "policyVersion": 1,
     "endpoints": []
@@ -150,8 +236,8 @@
       {
         "id": "com.reai.voice-chat.toggle-call",
         "componentId": "ui",
-        "title": "开启或打断语音对话",
-        "bindingPickerTitle": "语音对话：开启 / 打断",
+        "title": "暂停、继续或打断语音对话",
+        "bindingPickerTitle": "语音对话：暂停 / 打断",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
