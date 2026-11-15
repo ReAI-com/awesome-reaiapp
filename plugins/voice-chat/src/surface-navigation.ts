@@ -39,6 +39,15 @@ export function mountNavigation(
     if (!stopped) surface.reportError(error);
   };
 
+  const buildInput = (rev: number): SurfaceNavigationInput => ({
+    revision: rev,
+    breadcrumbs: page
+      ? [{ key: "root", label: options.rootLabel(), command: { commandId: options.rootCommand } }, { ...page }]
+      : [{ key: "root", label: options.rootLabel() }],
+    ...(page ? { back: { commandId: options.rootCommand } } : {}),
+    menu: page ? [] : options.menu(),
+  });
+
   const publish = (next: { key: string; label: string } | null) => {
     if (stopped) return;
     page = next;
@@ -49,16 +58,22 @@ export function mountNavigation(
       surface.reportNav?.(page);
       return;
     }
-    const input: SurfaceNavigationInput = {
-      revision: ++revision,
-      breadcrumbs: page
-        ? [{ key: "root", label: options.rootLabel(), command: { commandId: options.rootCommand } }, { ...page }]
-        : [{ key: "root", label: options.rootLabel() }],
-      ...(page ? { back: { commandId: options.rootCommand } } : {}),
-      menu: page ? [] : options.menu(),
-    };
+    const input = buildInput(++revision);
     chain = chain.then(async () => {
-      if (!stopped) await navigation.register(input);
+      if (stopped) return;
+      try {
+        await navigation.register(input);
+      } catch (error) {
+        // activate 注册通知与首次 navigation.register 可能在同一轮 IPC 交错，延迟一个微窗口重试一次
+        if (error instanceof AppError && error.code === "SURFACE_NAV_COMMAND_UNDECLARED" && !stopped) {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          if (!stopped) {
+            await navigation.register(buildInput(++revision));
+          }
+          return;
+        }
+        throw error;
+      }
     }).catch(report);
   };
 

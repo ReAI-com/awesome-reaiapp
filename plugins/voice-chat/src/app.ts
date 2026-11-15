@@ -1,16 +1,22 @@
 import {
   AppError,
   defineApp,
+  isSystemTaskReturnIntent,
   type HostTitlebarActionIntent,
 } from "@reai/app-sdk/v1";
 import manifest from "../app.manifest.json";
+import { RuntimeEventBus, SmartBrainRouter } from "./brain-port";
 import { createVoiceChatMessages } from "./i18n";
 import { VoiceChatPreferencesStore } from "./preferences-store";
 import { CHANGELOG_TEXT } from "./release-notes";
 import { mountVoiceChatSettingsView, type VoiceChatSettingsView } from "./settings-view";
+import { createSttPort } from "./stt-port";
 import { mountNavigation } from "./surface-navigation";
+import { SmartTtsRouter } from "./tts-port";
+import type { SttPort } from "./types";
 import "./voice-chat.css";
-import { mountVoiceStageView, type VoiceStageView } from "./voice-stage-view";
+import { VoiceConversationSession } from "./voice-session";
+import { mountVoiceStageWithEnergy, type VoiceStageView } from "./voice-stage-view";
 
 interface VoiceChatActiveController {
   openSettings(): void;
@@ -19,10 +25,18 @@ interface VoiceChatActiveController {
 }
 
 export default defineApp({
-  async activate(ctx) {
+  activate(ctx) {
+    // 所有事件、命令与 Surface 必须在注册窗口关闭前同步完成注册
     const messages = createVoiceChatMessages(ctx.locale);
     const preferences = new VoiceChatPreferencesStore(ctx.storage.private("voice-chat-settings"));
-    await preferences.load().catch(() => undefined);
+    const eventBus = new RuntimeEventBus();
+
+    ctx.events.onCloud((event) => {
+      eventBus.emitCloud(event);
+    });
+    ctx.events.onLocalAgent((event) => {
+      eventBus.emitAgent(event);
+    });
 
     let activeController: VoiceChatActiveController | undefined;
     let mountGeneration = 0;
@@ -65,9 +79,28 @@ export default defineApp({
 
     ctx.surfaces.register("main", async (surface) => {
       const generation = ++mountGeneration;
+      await preferences.load().catch(() => undefined);
+
       let stageView: VoiceStageView | undefined;
       let settingsView: VoiceChatSettingsView | undefined;
+      let voiceSession: VoiceConversationSession | undefined;
       let page: "root" | "settings" = "root";
+
+      let cachedSttProvider = preferences.value.stt.provider;
+      let cachedSttPort: SttPort = createSttPort(ctx, preferences.value.stt);
+      const getSttPort = (): SttPort => {
+        const nextStt = preferences.value.stt;
+        if (nextStt.provider !== cachedSttProvider) {
+          const prev = cachedSttPort;
+          cachedSttProvider = nextStt.provider;
+          cachedSttPort = createSttPort(ctx, nextStt);
+          void prev.release().catch(() => undefined);
+        }
+        return cachedSttPort;
+      };
+
+      const brainPort = new SmartBrainRouter(ctx, eventBus, () => preferences.value.brain);
+      const ttsPort = new SmartTtsRouter(ctx, () => preferences.value.tts);
 
       const navigation = mountNavigation(surface, {
         rootLabel: () => messages.t("metadata.name"),
@@ -111,7 +144,40 @@ export default defineApp({
       const settingsHost = navigation.content.querySelector<HTMLElement>('[data-vc-page="settings"]')!;
 
       try {
-        stageView = mountVoiceStageView(rootHost, preferences, messages);
+        const mounted = mountVoiceStageWithEnergy(
+          rootHost,
+          preferences,
+          messages,
+          (setEnergy) =>
+            new VoiceConversationSession({
+              getSettings: () => preferences.value,
+              getSttPort,
+              brainPort,
+              ttsPort,
+              onEnergy: setEnergy,
+            }),
+          {
+            openPermissions: () => {
+              void ctx.systemTasks
+                .open({
+                  target: "app-permissions",
+                  returnIntent: { action: "resume-voice" },
+                })
+                .catch(() => undefined);
+            },
+            openManagedResources: () => {
+              void ctx.systemTasks
+                .open({
+                  target: "app-managed-resources",
+                  returnIntent: { action: "resume-voice" },
+                })
+                .catch(() => undefined);
+            },
+          },
+        );
+        stageView = mounted.view;
+        voiceSession = mounted.session;
+
         settingsView = mountVoiceChatSettingsView(settingsHost, preferences, messages, {
           appId: manifest.appId,
           version: manifest.version,
@@ -120,7 +186,9 @@ export default defineApp({
 
         if (generation !== mountGeneration) {
           stageView.dispose();
+          voiceSession.dispose();
           settingsView.dispose();
+          await cachedSttPort.release().catch(() => undefined);
           navigation.dispose();
           return;
         }
@@ -128,7 +196,12 @@ export default defineApp({
         activeController = controller;
         navigation.publish(null);
 
-        const applyTitlebarIntent = (raw: unknown) => {
+        const applySurfaceIntent = (raw: unknown) => {
+          if (isSystemTaskReturnIntent(raw)) {
+            if (page === "settings") controller.navigateRoot();
+            stageView?.resumeIfAuto();
+            return;
+          }
           const intent = raw as Partial<HostTitlebarActionIntent<{ type?: unknown }>> | null;
           if (intent?.source !== "host.titlebarAction") return;
           if (intent.actionId === "new-session" && intent.payload?.type === "new-session") {
@@ -140,8 +213,8 @@ export default defineApp({
           }
         };
 
-        applyTitlebarIntent(surface.initialIntent);
-        const stopIntent = surface.onIntent(applyTitlebarIntent);
+        applySurfaceIntent(surface.initialIntent);
+        const stopIntent = surface.onIntent(applySurfaceIntent);
         const stopLocale = messages.subscribe(() => {
           navigation.publish(
             page === "settings" ? { key: "settings", label: messages.t("nav.settings") } : null,
@@ -157,6 +230,9 @@ export default defineApp({
           if (activeController === controller) activeController = undefined;
           settingsView?.dispose();
           stageView?.dispose();
+          voiceSession?.dispose();
+          await brainPort.resetSession().catch(() => undefined);
+          await cachedSttPort.release().catch(() => undefined);
           navigation.dispose();
         };
       } catch (cause) {
@@ -170,6 +246,8 @@ export default defineApp({
         );
         settingsView?.dispose();
         stageView?.dispose();
+        voiceSession?.dispose();
+        await cachedSttPort.release().catch(() => undefined);
         navigation.fail(messages.t("nav.mountFailed"));
         return () => navigation.dispose();
       }

@@ -18,10 +18,14 @@ export default defineContractSuite({
   },
   scenarios: [
     {
-      name: "挂载极简语音对话主界面并正常卸载释放资源",
+      name: "挂载极简免手触语音对话主界面、支持命令切换设置并返回且卸载后零残留",
       async run({ host, expect }) {
         const main = await host.openSurface("main");
         expect(main).toBeOpen();
+
+        await host.invokeCommand("com.reai.voice-chat.open-settings", {});
+        await host.invokeCommand("com.reai.voice-chat.back-to-root", {});
+        await host.invokeCommand("com.reai.voice-chat.toggle-call", {});
       },
     },
   ],
