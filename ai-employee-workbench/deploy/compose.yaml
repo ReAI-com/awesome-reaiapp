@@ -3,11 +3,13 @@ name: maoding
 services:
   app:
     image: maoding:${MAODING_RELEASE:-local}
+    container_name: ${MAODING_CONTAINER_NAME:-maoding-app-1}
     build:
       context: ..
       dockerfile: Dockerfile
       args:
         NODE_IMAGE: ${MAODING_NODE_IMAGE:-node:22}
+        NPM_REGISTRY: ${MAODING_NPM_REGISTRY:-}
     init: true
     restart: unless-stopped
     user: "1000:1000"
@@ -15,16 +17,17 @@ services:
       - .env
     environment:
       NODE_ENV: production
-      EMPLOYEE_PUBLIC_ORIGIN: https://maoding.reai.com
+      EMPLOYEE_PUBLIC_ORIGIN: ${MAODING_PUBLIC_URL:-https://maoding.reai.com}
       EMPLOYEE_HOST: 0.0.0.0
       PORT: "4317"
       EMPLOYEE_DATA_DIR: /app/.data
       WAINAO_ALLOW_SITE_ADMINS: ${WAINAO_ALLOW_SITE_ADMINS:-false}
       WAINAO_OAUTH_DEVELOPMENT: ${WAINAO_OAUTH_DEVELOPMENT:-false}
     ports:
-      - "127.0.0.1:14317:4317"
+      - "${MAODING_BIND_HOST:-127.0.0.1}:14317:4317"
     volumes:
-      - data:/app/.data
+      - ${MAODING_DATA_MOUNT:-data}:/app/.data
+    mem_limit: ${MAODING_MEM_LIMIT:-512m}
     cap_drop:
       - ALL
     security_opt:
@@ -40,7 +43,7 @@ services:
           {headers:{Host:new URL(process.env.EMPLOYEE_PUBLIC_ORIGIN).host},timeout:3000},
           r=>{r.resume();process.exit(r.statusCode===200?0:1)})
           .on('timeout',function(){this.destroy()}).on('error',()=>process.exit(1))
-      interval: 30s
+      interval: 60s
       timeout: 5s
       start_period: 30s
       retries: 3

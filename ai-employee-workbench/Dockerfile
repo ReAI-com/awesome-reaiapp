@@ -1,10 +1,12 @@
 ARG NODE_IMAGE=node:22
 FROM ${NODE_IMAGE} AS build
+ARG NPM_REGISTRY=
 
 WORKDIR /app
 COPY package.json package-lock.json ./
 # tsx is also the production TypeScript runner; keep dev dependencies installed.
-RUN npm ci --include=dev --no-audit --no-fund
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+    && npm ci --include=dev --no-audit --no-fund
 COPY . .
 RUN npm run build
 
