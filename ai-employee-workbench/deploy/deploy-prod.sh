@@ -91,7 +91,6 @@ echo "==> [2/4] 链接运行期 .env 并执行 Docker Compose 构建"
 ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" "
 set -euo pipefail
 sudo ln -sfn '$MAODING_ENV_FILE' '$RELEASE_DIR/deploy/.env'
-cd '$RELEASE_DIR'
 sudo env \
   MAODING_RELEASE='$RELEASE_TAG' \
   MAODING_CONTAINER_NAME='$MAODING_CONTAINER_NAME' \
@@ -101,14 +100,13 @@ sudo env \
   MAODING_NPM_REGISTRY='$MAODING_NPM_REGISTRY' \
   MAODING_PUBLIC_URL='$MAODING_PUBLIC_URL' \
   WAINAO_ALLOW_SITE_ADMINS='$MAODING_ALLOW_SITE_ADMINS' \
-  docker compose -f deploy/compose.yaml --env-file deploy/.env build app
+  docker compose --project-directory '$RELEASE_DIR' -f '$RELEASE_DIR/deploy/compose.yaml' --env-file '$RELEASE_DIR/deploy/.env' build app
 "
 
 echo "==> [3/4] 启动新版容器并原子切换 current 软链"
 ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" "
 set -euo pipefail
 sudo docker rm -f '$MAODING_CONTAINER_NAME' >/dev/null 2>&1 || true
-cd '$RELEASE_DIR'
 sudo env \
   MAODING_RELEASE='$RELEASE_TAG' \
   MAODING_CONTAINER_NAME='$MAODING_CONTAINER_NAME' \
@@ -118,7 +116,7 @@ sudo env \
   MAODING_NPM_REGISTRY='$MAODING_NPM_REGISTRY' \
   MAODING_PUBLIC_URL='$MAODING_PUBLIC_URL' \
   WAINAO_ALLOW_SITE_ADMINS='$MAODING_ALLOW_SITE_ADMINS' \
-  docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-build --force-recreate app
+  docker compose --project-directory '$RELEASE_DIR' -f '$RELEASE_DIR/deploy/compose.yaml' --env-file '$RELEASE_DIR/deploy/.env' up -d --no-build --force-recreate app
 sudo ln -sfn '$RELEASE_DIR' '$MAODING_REMOTE_BASE/current'
 "
 
