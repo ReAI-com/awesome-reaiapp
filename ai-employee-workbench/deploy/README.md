@@ -19,7 +19,9 @@ chmod 600 deploy/.env
 
 应用默认连接外脑官方 API。模型凭据或 OAuth token 不写入 Dockerfile、镜像构建参数、前端包或公开部署文件。`.env` 只供部署者读取。首次使用空数据卷；已有本机数据和凭据的迁移需要单独确认、备份并处理其中的绝对路径。
 
-将 `MAODING_RELEASE` 改成唯一版本标签；可通过 `MAODING_NODE_IMAGE` 指定已经核验的 Node 镜像 tag 或 digest。以下命令始终显式指定配置文件，避免读取其他项目的 Compose：
+将 `MAODING_RELEASE` 改成唯一版本标签；可通过 `MAODING_NODE_IMAGE` 指定已经核验的 Node 镜像 tag 或 digest。标准发布支持 TLS 入口与计算节点双机分离部署：真实主机、内网绑定地址 `MAODING_BIND_HOST`、数据挂载 `MAODING_DATA_MOUNT` 与远端 env 路径由操作员在本地 `~/.config/maoding/deploy.env` 配置，不写入公开仓库；合并到 `main` 后执行 `bash deploy/deploy-prod.sh` 完成增量构建与零停机切换（详见 [../.agents/skills/maoding-deploy/SKILL.md](../.agents/skills/maoding-deploy/SKILL.md)）。严禁将应用容器直接部署回 TLS 反代入口机。
+
+以下命令始终显式指定配置文件，避免读取其他项目的 Compose：
 
 ```sh
 docker compose --env-file deploy/.env -f deploy/compose.yaml config --quiet
