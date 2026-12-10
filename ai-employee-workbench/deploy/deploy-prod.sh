@@ -88,10 +88,11 @@ rsync -az --delete --rsync-path="sudo rsync" \
   "$APP_DIR/" "$MAODING_DEPLOY_HOST:$RELEASE_DIR/"
 
 echo "==> [2/4] 链接运行期 .env 并执行 Docker Compose 构建"
-ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" "
+ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" sudo bash -s <<REMOTE_BUILD
 set -euo pipefail
-sudo ln -sfn '$MAODING_ENV_FILE' '$RELEASE_DIR/deploy/.env'
-sudo env \
+ln -sfn '$MAODING_ENV_FILE' '$RELEASE_DIR/deploy/.env'
+cd '$RELEASE_DIR'
+env \
   MAODING_RELEASE='$RELEASE_TAG' \
   MAODING_CONTAINER_NAME='$MAODING_CONTAINER_NAME' \
   MAODING_BIND_HOST='$MAODING_BIND_HOST' \
@@ -100,14 +101,15 @@ sudo env \
   MAODING_NPM_REGISTRY='$MAODING_NPM_REGISTRY' \
   MAODING_PUBLIC_URL='$MAODING_PUBLIC_URL' \
   WAINAO_ALLOW_SITE_ADMINS='$MAODING_ALLOW_SITE_ADMINS' \
-  docker compose --project-directory '$RELEASE_DIR' -f '$RELEASE_DIR/deploy/compose.yaml' --env-file '$RELEASE_DIR/deploy/.env' build app
-"
+  docker compose -f deploy/compose.yaml --env-file deploy/.env build app
+REMOTE_BUILD
 
 echo "==> [3/4] 启动新版容器并原子切换 current 软链"
-ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" "
+ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" sudo bash -s <<REMOTE_UP
 set -euo pipefail
-sudo docker rm -f '$MAODING_CONTAINER_NAME' >/dev/null 2>&1 || true
-sudo env \
+docker rm -f '$MAODING_CONTAINER_NAME' >/dev/null 2>&1 || true
+cd '$RELEASE_DIR'
+env \
   MAODING_RELEASE='$RELEASE_TAG' \
   MAODING_CONTAINER_NAME='$MAODING_CONTAINER_NAME' \
   MAODING_BIND_HOST='$MAODING_BIND_HOST' \
@@ -116,9 +118,9 @@ sudo env \
   MAODING_NPM_REGISTRY='$MAODING_NPM_REGISTRY' \
   MAODING_PUBLIC_URL='$MAODING_PUBLIC_URL' \
   WAINAO_ALLOW_SITE_ADMINS='$MAODING_ALLOW_SITE_ADMINS' \
-  docker compose --project-directory '$RELEASE_DIR' -f '$RELEASE_DIR/deploy/compose.yaml' --env-file '$RELEASE_DIR/deploy/.env' up -d --no-build --force-recreate app
-sudo ln -sfn '$RELEASE_DIR' '$MAODING_REMOTE_BASE/current'
-"
+  docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --no-build --force-recreate app
+ln -sfn '$RELEASE_DIR' '$MAODING_REMOTE_BASE/current'
+REMOTE_UP
 
 echo "==> [4/4] 内网隧道与公网健康检查"
 ssh -o ConnectTimeout=10 "$MAODING_DEPLOY_HOST" "
