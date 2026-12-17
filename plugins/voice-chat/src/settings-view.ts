@@ -169,9 +169,18 @@ export function mountVoiceChatSettingsView(
               </div>
               <select class="vc-select" data-tts-provider data-i18n-aria-label="settings.ttsProvider" aria-label="">
                 <option value="system-speech" data-i18n="settings.ttsSystem"></option>
+                <option value="wainao-tts" data-i18n="settings.ttsWainaoCloud"></option>
                 <option value="local-tts" data-i18n="settings.ttsLocalPlugin"></option>
               </select>
             </label>
+
+            <div class="vc-row" data-group-tts-cloud>
+              <div class="vc-row-copy">
+                <div class="vc-row-title" data-i18n="settings.ttsCloudModelTitle"></div>
+                <div class="vc-row-hint" data-i18n="settings.ttsCloudModelHint"></div>
+              </div>
+              <span class="vc-status-tag" data-tts-cloud-badge>seed-tts-3-0 · Tuanzi</span>
+            </div>
 
             <label class="vc-row" data-group-tts-voice>
               <div class="vc-row-copy">
@@ -374,6 +383,11 @@ export function mountVoiceChatSettingsView(
 
     ttsProviderSelect.value = s.tts.provider;
     showGroup("[data-group-tts-voice]", s.tts.provider === "system-speech");
+    showGroup("[data-group-tts-cloud]", s.tts.provider === "wainao-tts");
+    const cloudBadge = root.querySelector<HTMLElement>("[data-tts-cloud-badge]");
+    if (cloudBadge) {
+      cloudBadge.textContent = `${s.tts.cloudModel} · ${s.tts.cloudVoice === "multi_female_tuanzi_v3_uranus_bigtts" ? messages.t("settings.ttsCloudVoiceDefault") : s.tts.cloudVoice}`;
+    }
     if (root.ownerDocument.activeElement !== ttsVoiceInput) {
       ttsVoiceInput.value = s.tts.voiceId;
     }

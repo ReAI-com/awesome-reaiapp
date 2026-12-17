@@ -2,6 +2,16 @@
 
 本文件记录「语音对话」（`com.reai.voice-chat`）每个候选及发布版本的实际改动。
 
+## 0.2.2
+
+### 对接外脑模型网关 Seed TTS 3.0 轻量合成与版本目录对齐
+
+配合外脑平台统一低延迟语音底座上线情况，核查并完成语音对话插件的云端语音合成适配与兼容性收敛：
+
+- 新增：在设置页语音合成通道中新增「外脑云端 Seed TTS 3.0（团子）」，经宿主 `http.fetch@1`（`oauth_app` 托管代签）请求 `POST /api/model-gateway/v1/audio/speech`，默认使用已上架的 `seed-tts-3-0` 与音色 `multi_female_tuanzi_v3_uranus_bigtts`，省略 `project_id` 与 `Idempotency-Key` 走 ephemeral 无存储直返音频；未授权、未登录或异常时自动回退系统自然语音。
+- 改进：自动将旧版配置中的退役 `seed-tts-2-0` 与 `wainao` 提供方标记平滑迁移至 `seed-tts-3-0` / `wainao-tts`；默认保持零配置零计费的系统自然语音，避免意外扣费。
+- 说明：外脑流式大模型对话继续通过宿主 `agent.session@2` 与 `cloud.model.invoke@1`（`text-default` / `text-quality` 档位）流式推进；因宿主插件 WebView CSP、`http.fetch@1` 禁止 WebSocket 升级以及当前 `@reai/app-sdk` 尚未开放流式 ASR/Realtime WS 桥接，流式 ASR 2.0 WS（`/audio/transcriptions/stream`）与纯音频 Realtime WS（`/realtime/sessions`）暂保持本地 SenseVoice / 宿主通道并待平台配置 Realtime 模型计费规则及宿主开放对应能力后再接入。
+
 ## 0.2.1
 
 ### 真机硬件音频租约自愈、统一 Agent 工具接入与扬声器回声抑制

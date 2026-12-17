@@ -1,6 +1,6 @@
 {
   "name": "reai-voice-chat-app",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -15,10 +15,10 @@
     "validate": "reai-app-i18n validate .",
     "validate:local": "reai-app-i18n validate . --local-dev",
     "test:contract": "bun scripts/sync-release-notes.ts && reai-app contract-test . --host-api 1.25",
-    "pack": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --out voice-chat-0.2.1.reaiapp",
-    "pack:local": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --local-dev --out voice-chat-0.2.1-dev.reaiapp",
+    "pack": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --out voice-chat-0.2.2.reaiapp",
+    "pack:local": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --local-dev --out voice-chat-0.2.2-dev.reaiapp",
     "check:submission": "reai-app-i18n submission check .",
-    "pack:submission": "bun scripts/sync-release-notes.ts && reai-app-i18n submission pack . --out voice-chat-0.2.1-submission.reaiapp"
+    "pack:submission": "bun scripts/sync-release-notes.ts && reai-app-i18n submission pack . --out voice-chat-0.2.2-submission.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "20.8.4",

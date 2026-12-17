@@ -6,7 +6,14 @@ export type ExternalBrainTier = "text-default" | "text-quality";
 export type SttProviderChoice = "host-sensevoice" | "voice-plugin";
 export type SttLanguageChoice = "auto" | "zh" | "en";
 
-export type TtsProviderChoice = "system-speech" | "local-tts";
+export type TtsProviderChoice = "system-speech" | "local-tts" | "wainao-tts";
+
+export const WAINAO_GATEWAY_ORIGIN = "https://block2-api.wainao.chat";
+export const WAINAO_TTS_ENDPOINT_ID = "wainao-tts";
+export const WAINAO_TTS_SPEECH_PATH = "/api/model-gateway/v1/audio/speech";
+export const WAINAO_DEFAULT_CLOUD_TTS_MODEL = "seed-tts-3-0";
+export const WAINAO_DEFAULT_CLOUD_TTS_VOICE = "multi_female_tuanzi_v3_uranus_bigtts";
+export const WAINAO_TTS_MAX_INPUT_BYTES = 4096;
 
 export type Os1Mood = "os1-crimson" | "os1-auto" | "host";
 
@@ -31,6 +38,8 @@ export interface SttSettings {
 export interface TtsSettings {
   provider: TtsProviderChoice;
   voiceId: string;
+  cloudModel: string;
+  cloudVoice: string;
   speed: number;
   clauseStreaming: boolean;
 }

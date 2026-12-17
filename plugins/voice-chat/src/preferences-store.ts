@@ -2,16 +2,18 @@ export interface PrivateSettingsStore {
   get<T = unknown>(key: string): Promise<T | undefined>;
   set(key: string, value: unknown): Promise<void>;
 }
-import type {
-  AgentMemoryMode,
-  AgentRuntimeChoice,
-  BrainMode,
-  ExternalBrainTier,
-  Os1Mood,
-  SttLanguageChoice,
-  SttProviderChoice,
-  TtsProviderChoice,
-  VoiceChatSettings,
+import {
+  type AgentMemoryMode,
+  type AgentRuntimeChoice,
+  type BrainMode,
+  type ExternalBrainTier,
+  type Os1Mood,
+  type SttLanguageChoice,
+  type SttProviderChoice,
+  type TtsProviderChoice,
+  type VoiceChatSettings,
+  WAINAO_DEFAULT_CLOUD_TTS_MODEL,
+  WAINAO_DEFAULT_CLOUD_TTS_VOICE,
 } from "./types";
 
 const STORAGE_KEY_V2 = "settings.v2";
@@ -39,6 +41,8 @@ export const DEFAULT_VOICE_CHAT_SETTINGS: VoiceChatSettings = {
   tts: {
     provider: "system-speech",
     voiceId: "",
+    cloudModel: WAINAO_DEFAULT_CLOUD_TTS_MODEL,
+    cloudVoice: WAINAO_DEFAULT_CLOUD_TTS_VOICE,
     speed: 1.0,
     clauseStreaming: true,
   },
@@ -84,6 +88,13 @@ export function normalizeVoiceChatSettings(raw: unknown): VoiceChatSettings {
     isLegacyV1 && e.showSubtitles === false ? true : e.showSubtitles;
   // 旧版 custom-openai 模式平滑迁移至已获权的外脑流式通道；旧版 dsh/codex 迁移至统一 Agent (auto)
   const migratedBrainMode = b.mode === "custom-openai" ? "external-brain" : b.mode;
+  const migratedTtsProvider = t.provider === "wainao" ? "wainao-tts" : t.provider;
+  const rawCloudModel = cleanText(t.cloudModel ?? t.model, WAINAO_DEFAULT_CLOUD_TTS_MODEL, 128).trim();
+  const cloudModel =
+    rawCloudModel === WAINAO_DEFAULT_CLOUD_TTS_MODEL ? rawCloudModel : WAINAO_DEFAULT_CLOUD_TTS_MODEL;
+  const rawCloudVoice = cleanText(t.cloudVoice, WAINAO_DEFAULT_CLOUD_TTS_VOICE, 128).trim();
+  const cloudVoice =
+    rawCloudVoice === WAINAO_DEFAULT_CLOUD_TTS_VOICE ? rawCloudVoice : WAINAO_DEFAULT_CLOUD_TTS_VOICE;
 
   return {
     schemaVersion: 2,
@@ -112,11 +123,13 @@ export function normalizeVoiceChatSettings(raw: unknown): VoiceChatSettings {
     },
     tts: {
       provider: oneOf<TtsProviderChoice>(
-        t.provider,
-        ["system-speech", "local-tts"],
+        migratedTtsProvider,
+        ["system-speech", "local-tts", "wainao-tts"],
         d.tts.provider,
       ),
       voiceId: cleanText(t.voiceId, "", 128).trim(),
+      cloudModel,
+      cloudVoice,
       speed: cleanSpeed(t.speed, d.tts.speed),
       clauseStreaming: typeof t.clauseStreaming === "boolean" ? t.clauseStreaming : d.tts.clauseStreaming,
     },

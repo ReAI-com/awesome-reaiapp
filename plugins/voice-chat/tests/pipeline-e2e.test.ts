@@ -16,7 +16,8 @@ import {
   computePcmRmsAndPeak,
   HostAudioClipsVadSttPort,
 } from "../src/stt-port";
-import type { BrainPort, SttPort, TtsPort, VoiceSessionSnapshot } from "../src/types";
+import { clipUtf8Bytes, SmartTtsRouter, WainaoGatewayTtsPort } from "../src/tts-port";
+import type { BrainPort, SttPort, TtsPort, TtsSettings, VoiceSessionSnapshot } from "../src/types";
 import {
   isLikelySpeakerEcho,
   VoiceConversationSession,
@@ -749,4 +750,79 @@ test("Host clip_refs.rs 预算回归：12 分钟连续免手触挂机 + 16kHz �
   expect(peakRanges).toBeLessThan(256);
   expect(openClips.size).toBe(0);
   await stt.release();
+});
+
+test("Seed TTS 3.0 外脑云端短句合成：按 ephemeral 契约请求并支持回退与 UTF-8 字节裁剪", async () => {
+  const longText = "一".repeat(1400); // 4200 UTF-8 字节
+  const clipped = clipUtf8Bytes(longText, 4096);
+  expect(new TextEncoder().encode(clipped).byteLength).toBeLessThanOrEqual(4096);
+  expect(clipped.length).toBe(1365); // 1365 * 3 = 4095 bytes，绝不截断字符
+
+  const fetchCalls: Array<{ url: string; init: RequestInit & { endpointId?: string } }> = [];
+  const cloudSettings: TtsSettings = {
+    ...DEFAULT_VOICE_CHAT_SETTINGS.tts,
+    provider: "wainao-tts",
+    voiceId: "Tingting",
+  };
+  const mockHttp = {
+    fetch: async (input: RequestInfo | URL, init: RequestInit & { endpointId?: string } = {}) => {
+      fetchCalls.push({ url: String(input), init });
+      return new Response(new Uint8Array([0x49, 0x44, 0x33, 0x04]), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      });
+    },
+  };
+
+  const port = new WainaoGatewayTtsPort({ http: mockHttp }, () => cloudSettings);
+  const energies: number[] = [];
+  const controller = new AbortController();
+  const speakPromise = port.speak("你好，外脑。", (e) => energies.push(e), controller.signal);
+  // 等待 fetch 触发后尽快验证
+  await new Promise((r) => setTimeout(r, 15));
+  controller.abort();
+  await speakPromise;
+
+  expect(fetchCalls).toHaveLength(1);
+  expect(fetchCalls[0]!.url).toBe("https://block2-api.wainao.chat/api/model-gateway/v1/audio/speech");
+  expect(fetchCalls[0]!.init.endpointId).toBe("wainao-tts");
+  expect(fetchCalls[0]!.init.method).toBe("POST");
+  const headers = fetchCalls[0]!.init.headers as Record<string, string>;
+  expect(headers["Idempotency-Key"]).toBeUndefined();
+  const body = JSON.parse(String(fetchCalls[0]!.init.body)) as Record<string, unknown>;
+  expect(body).toEqual({
+    model: "seed-tts-3-0",
+    voice: "multi_female_tuanzi_v3_uranus_bigtts",
+    input: "你好，外脑。",
+    response_format: "mp3",
+  });
+  expect(body.project_id).toBeUndefined();
+  expect(energies.some((e) => e > 0)).toBe(true);
+  expect(energies.at(-1)).toBe(0);
+
+  // 未授权或服务端错误时 SmartTtsRouter 自动平滑回退系统自然语音
+  const failingRouter = new SmartTtsRouter(
+    {
+      http: {
+        fetch: async () => new Response("payment required", { status: 402 }),
+      },
+      services: {
+        call: async () => {
+          throw new Error("unused");
+        },
+        list: async () => [],
+      } as unknown as AppContext["services"],
+      evidence: {
+        fetch: async () => new Uint8Array(),
+      } as unknown as AppContext["evidence"],
+    },
+    () => cloudSettings,
+  );
+  const fallbackEnergies: number[] = [];
+  const abortFallback = new AbortController();
+  const fallbackTask = failingRouter.speak("没关系，换本地说说", (e) => fallbackEnergies.push(e), abortFallback.signal);
+  await new Promise((r) => setTimeout(r, 160));
+  abortFallback.abort();
+  await fallbackTask;
+  expect(fallbackEnergies.some((e) => e > 0)).toBe(true);
 });

@@ -58,15 +58,15 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ""): string[] {
   return keys.sort();
 }
 
-test("中英文语言包键树与占位符完全对齐，Manifest 与 package.json 版本一致 (0.2.1)", () => {
-  expect(pkg.version).toBe("0.2.1");
+test("中英文语言包键树与占位符完全对齐，Manifest 与 package.json 版本一致 (0.2.2)", () => {
+  expect(pkg.version).toBe("0.2.2");
   expect(pkg.version).toBe(manifest.version);
   expect(flattenKeys(zhLocale)).toEqual(flattenKeys(enLocale));
   expect(CHANGELOG_TEXT).toBe(readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8"));
   expect(extractChangelogSection(CHANGELOG_TEXT, manifest.version)).toContain(`## ${manifest.version}`);
 });
 
-test("从旧版预览配置与退役引擎配置自动迁移到统一 Agent、免手触连续收音与原版橙底白环", () => {
+test("从旧版预览配置与退役引擎配置自动迁移到统一 Agent、免手触连续收音、Seed TTS 3.0 与原版橙底白环", () => {
   const migrated = normalizeVoiceChatSettings({
     schemaVersion: 1,
     brain: { mode: "custom-openai", agentRuntime: "dsh" },
@@ -80,8 +80,19 @@ test("从旧版预览配置与退役引擎配置自动迁移到统一 Agent、�
   expect(migrated.brain.enableAgentTools).toBe(true);
   expect(migrated.stt.provider).toBe("host-sensevoice");
   expect(migrated.tts.provider).toBe("system-speech");
+  expect(migrated.tts.cloudModel).toBe("seed-tts-3-0");
+  expect(migrated.tts.cloudVoice).toBe("multi_female_tuanzi_v3_uranus_bigtts");
   expect(migrated.experience.mood).toBe("os1-crimson");
   expect(migrated.experience.showSubtitles).toBe(true);
+
+  const cloudMigrated = normalizeVoiceChatSettings({
+    schemaVersion: 2,
+    tts: { provider: "wainao", cloudModel: "seed-tts-2-0", voiceId: "Tingting" },
+  });
+  expect(cloudMigrated.tts.provider).toBe("wainao-tts");
+  expect(cloudMigrated.tts.cloudModel).toBe("seed-tts-3-0");
+  expect(cloudMigrated.tts.cloudVoice).toBe("multi_female_tuanzi_v3_uranus_bigtts");
+  expect(cloudMigrated.tts.voiceId).toBe("Tingting");
 });
 
 test("OS1 主界面默认启用暖珊瑚橙底白环与统一 Agent 标识，进入连续倾听态并支持暂停/继续与双语实时切换", async () => {
@@ -137,7 +148,7 @@ test("OS1 主界面默认启用暖珊瑚橙底白环与统一 Agent 标识，进
   stage.dispose();
 });
 
-test("设置页支持四层解耦真实通道切换、联网工具开关，且底部版本 0.2.1 与关于插件严格符合规范", async () => {
+test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工具开关，且底部版本 0.2.2 与关于插件严格符合规范", async () => {
   const root = document.createElement("div");
   document.body.append(root);
 
@@ -173,11 +184,26 @@ test("设置页支持四层解耦真实通道切换、联网工具开关，且�
   expect(externalRows.every((el) => !el.hidden)).toBe(true);
 
   const ttsSelect = root.querySelector<HTMLSelectElement>("[data-tts-provider]")!;
+  const cloudRow = root.querySelector<HTMLElement>("[data-group-tts-cloud]")!;
+  const voiceRow = root.querySelector<HTMLElement>("[data-group-tts-voice]")!;
+  expect(cloudRow.hidden).toBe(true);
+  expect(voiceRow.hidden).toBe(false);
+
+  ttsSelect.value = "wainao-tts";
+  ttsSelect.dispatchEvent(new Event("change"));
+  await Promise.resolve();
+  expect(store.value.tts.provider).toBe("wainao-tts");
+  expect(cloudRow.hidden).toBe(false);
+  expect(voiceRow.hidden).toBe(true);
+  expect(root.querySelector<HTMLElement>("[data-tts-cloud-badge]")?.textContent).toBe(
+    "seed-tts-3-0 · 团子",
+  );
+
   ttsSelect.value = "local-tts";
   ttsSelect.dispatchEvent(new Event("change"));
   await Promise.resolve();
   expect(store.value.tts.provider).toBe("local-tts");
-  const voiceRow = root.querySelector<HTMLElement>("[data-group-tts-voice]")!;
+  expect(cloudRow.hidden).toBe(true);
   expect(voiceRow.hidden).toBe(true);
 
   const footerBtns = [...root.querySelectorAll<HTMLButtonElement>("[data-plugin-info] button")];
@@ -186,7 +212,7 @@ test("设置页支持四层解耦真实通道切换、联网工具开关，且�
   expect(footerBtns[1]!.getAttribute("aria-label")).toBe("关于 语音对话");
 
   footerBtns[0]!.click();
-  expect(root.querySelector(".vc-changelog-pre")?.textContent).toContain("## 0.2.1");
+  expect(root.querySelector(".vc-changelog-pre")?.textContent).toContain("## 0.2.2");
 
   footerBtns[1]!.click();
   expect(root.querySelector(".vc-about-dl")?.textContent).toContain(

@@ -1,5 +1,14 @@
 import type { AppContext } from "@reai/app-sdk/v1";
-import type { TtsPort, TtsSettings } from "./types";
+import {
+  type TtsPort,
+  type TtsSettings,
+  WAINAO_DEFAULT_CLOUD_TTS_MODEL,
+  WAINAO_DEFAULT_CLOUD_TTS_VOICE,
+  WAINAO_GATEWAY_ORIGIN,
+  WAINAO_TTS_ENDPOINT_ID,
+  WAINAO_TTS_MAX_INPUT_BYTES,
+  WAINAO_TTS_SPEECH_PATH,
+} from "./types";
 
 /**
  * 强引用池：防止 Safari / macOS WKWebView 的 JavaScriptCore 在播报中途将局部
@@ -227,40 +236,66 @@ interface LocalTtsSynthReceipt {
   durationMs: number;
 }
 
-/**
- * 调用「本地配音」插件提供的 `com.reai.local-tts/synthesize@1` 服务，
- * 并通过 Web Audio `AnalyserNode` 实时提取真实波形 RMS 驱动 OS1 薄白环。
- */
-export class LocalTtsServicePort implements TtsPort {
-  readonly id = "local-tts" as const;
+const utf8Encoder = new TextEncoder();
+
+/** 按完整 Unicode 码点裁剪文本，使 UTF-8 字节数不超过网关上限。 */
+export function clipUtf8Bytes(text: string, maxBytes: number): string {
+  if (maxBytes <= 0 || !text) return "";
+  if (utf8Encoder.encode(text).byteLength <= maxBytes) return text;
+  let total = 0;
+  let out = "";
+  for (const cp of text) {
+    const len = utf8Encoder.encode(cp).byteLength;
+    if (total + len > maxBytes) break;
+    out += cp;
+    total += len;
+  }
+  return out;
+}
+
+class WebAudioElementPlayer {
   private activeAudio: HTMLAudioElement | null = null;
   private activeAudioCtx: AudioContext | null = null;
 
-  constructor(private readonly ctx: Pick<AppContext, "services" | "evidence">) {}
-
-  async speak(
-    text: string,
-    onEnergy: (energy: number) => void,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const trimmed = text.trim().slice(0, 200);
-    if (!trimmed || signal.aborted) return;
-
-    const generated = await this.ctx.services.call<LocalTtsSynthReceipt>(
-      "com.reai.local-tts/synthesize@1",
-      "synthesize",
-      { text: trimmed },
-      { signal },
-    );
+  async play(options: {
+    bytes: ArrayBuffer | Uint8Array;
+    mimeType: string;
+    playbackRate?: number;
+    fallbackDurationMs?: number;
+    onEnergy: (energy: number) => void;
+    signal: AbortSignal;
+  }): Promise<void> {
+    const { bytes, mimeType, playbackRate, fallbackDurationMs, onEnergy, signal } = options;
     if (signal.aborted) return;
+    const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (raw.byteLength === 0) return;
 
-    const bytes = await this.ctx.evidence.fetch(generated.pickupToken);
-    if (signal.aborted) return;
+    if (typeof globalThis.Audio === "undefined" || typeof URL.createObjectURL !== "function") {
+      const rate = Math.min(1.3, Math.max(0.8, playbackRate || 1.0));
+      const simulatedMs = Math.min(1_800, Math.max(120, Math.round((fallbackDurationMs ?? 320) / rate)));
+      onEnergy(0.45);
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, simulatedMs);
+        signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      onEnergy(0);
+      return;
+    }
 
-    const blobBytes = new Uint8Array(bytes.byteLength);
-    blobBytes.set(bytes);
-    const url = URL.createObjectURL(new Blob([blobBytes], { type: generated.mimeType || "audio/wav" }));
+    const blobBytes = new Uint8Array(raw.byteLength);
+    blobBytes.set(raw);
+    const url = URL.createObjectURL(new Blob([blobBytes], { type: mimeType }));
     const audio = new Audio(url);
+    if (typeof playbackRate === "number" && Number.isFinite(playbackRate)) {
+      audio.playbackRate = Math.min(1.3, Math.max(0.8, playbackRate));
+    }
     this.activeAudio = audio;
 
     let analyser: AnalyserNode | null = null;
@@ -318,7 +353,10 @@ export class LocalTtsServicePort implements TtsPort {
           }
         }, 50);
 
-        const guardTimer = setTimeout(finish, Math.max(4_000, (generated.durationMs || 3_000) + 2_500));
+        const guardTimer = setTimeout(
+          finish,
+          Math.max(4_000, (fallbackDurationMs || 4_000) + 2_500),
+        );
         void audio.play().catch(finish);
       });
     } finally {
@@ -346,19 +384,152 @@ export class LocalTtsServicePort implements TtsPort {
 }
 
 /**
+ * 调用「本地配音」插件提供的 `com.reai.local-tts/synthesize@1` 服务，
+ * 并通过 Web Audio `AnalyserNode` 实时提取真实波形 RMS 驱动 OS1 薄白环。
+ */
+export class LocalTtsServicePort implements TtsPort {
+  readonly id = "local-tts" as const;
+  private readonly player = new WebAudioElementPlayer();
+
+  constructor(private readonly ctx: Pick<AppContext, "services" | "evidence">) {}
+
+  async speak(
+    text: string,
+    onEnergy: (energy: number) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const trimmed = text.trim().slice(0, 200);
+    if (!trimmed || signal.aborted) return;
+
+    const generated = await this.ctx.services.call<LocalTtsSynthReceipt>(
+      "com.reai.local-tts/synthesize@1",
+      "synthesize",
+      { text: trimmed },
+      { signal },
+    );
+    if (signal.aborted) return;
+
+    const bytes = await this.ctx.evidence.fetch(generated.pickupToken);
+    if (signal.aborted) return;
+
+    await this.player.play({
+      bytes,
+      mimeType: generated.mimeType || "audio/wav",
+      fallbackDurationMs: generated.durationMs || 3_000,
+      onEnergy,
+      signal,
+    });
+  }
+
+  stop(): void {
+    this.player.stop();
+  }
+}
+
+/**
+ * 外脑模型网关云端语音合成（`seed-tts-3-0` ephemeral 轻量路径）：
+ * 经宿主 `http.fetch@1`（`auth.mode = "oauth_app"`）携带插件 OAuth 令牌请求
+ * `POST /api/model-gateway/v1/audio/speech`，省略 `project_id` 与 `Idempotency-Key`
+ * 直接返回音频字节播放，零项目存储垃圾文件，并用真实 RMS 声波驱动 OS1 白环。
+ */
+export class WainaoGatewayTtsPort implements TtsPort {
+  readonly id = "wainao-tts" as const;
+  private readonly player = new WebAudioElementPlayer();
+  private inFlightAbort: AbortController | null = null;
+
+  constructor(
+    private readonly ctx: Pick<AppContext, "http">,
+    private readonly getSettings: () => TtsSettings,
+  ) {}
+
+  async speak(
+    text: string,
+    onEnergy: (energy: number) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const boundedInput = clipUtf8Bytes(text.trim(), WAINAO_TTS_MAX_INPUT_BYTES);
+    if (!boundedInput || signal.aborted) return;
+
+    const settings = this.getSettings();
+    const model =
+      settings.cloudModel === WAINAO_DEFAULT_CLOUD_TTS_MODEL
+        ? settings.cloudModel
+        : WAINAO_DEFAULT_CLOUD_TTS_MODEL;
+    const voice =
+      settings.cloudVoice === WAINAO_DEFAULT_CLOUD_TTS_VOICE
+        ? settings.cloudVoice
+        : WAINAO_DEFAULT_CLOUD_TTS_VOICE;
+
+    const controller = new AbortController();
+    this.inFlightAbort = controller;
+    const forwardAbort = () => controller.abort();
+    signal.addEventListener("abort", forwardAbort, { once: true });
+
+    try {
+      const response = await this.ctx.http.fetch(`${WAINAO_GATEWAY_ORIGIN}${WAINAO_TTS_SPEECH_PATH}`, {
+        endpointId: WAINAO_TTS_ENDPOINT_ID,
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model,
+          voice,
+          input: boundedInput,
+          response_format: "mp3",
+        }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        throw new Error(`WAINAO_TTS_HTTP_${response.status}`);
+      }
+
+      const audioBytes = new Uint8Array(await response.arrayBuffer());
+      if (controller.signal.aborted) return;
+      if (audioBytes.byteLength === 0) {
+        throw new Error("WAINAO_TTS_EMPTY_AUDIO");
+      }
+
+      const mimeType = response.headers.get("content-type")?.split(";")[0]?.trim() || "audio/mpeg";
+      await this.player.play({
+        bytes: audioBytes,
+        mimeType,
+        playbackRate: settings.speed,
+        fallbackDurationMs: Math.max(1_200, boundedInput.length * 140),
+        onEnergy,
+        signal: controller.signal,
+      });
+    } finally {
+      signal.removeEventListener("abort", forwardAbort);
+      if (this.inFlightAbort === controller) {
+        this.inFlightAbort = null;
+      }
+    }
+  }
+
+  stop(): void {
+    this.inFlightAbort?.abort();
+    this.inFlightAbort = null;
+    this.player.stop();
+  }
+}
+
+/**
  * 智能语音合成路由：
- * 默认走本机系统语音（零配置即说），若用户开启「本地配音」音色服务则优先调用并在未配置采样时自动回退系统语音。
+ * 默认走本机系统语音（零配置即说）；支持用户选择外脑网关 Seed TTS 3.0（ephemeral OAuth 通道）
+ * 或「本地配音」音色服务，并在未授权、未登录或配额不足时自动回退系统语音。
  */
 export class SmartTtsRouter implements TtsPort {
   private readonly systemPort: SystemSpeechTtsPort;
   private readonly localPort: LocalTtsServicePort;
+  private readonly cloudPort: WainaoGatewayTtsPort;
 
   constructor(
-    ctx: Pick<AppContext, "services" | "evidence">,
+    ctx: Pick<AppContext, "services" | "evidence" | "http">,
     private readonly getSettings: () => TtsSettings,
   ) {
     this.systemPort = new SystemSpeechTtsPort(getSettings);
     this.localPort = new LocalTtsServicePort(ctx);
+    this.cloudPort = new WainaoGatewayTtsPort(ctx, getSettings);
   }
 
   get id() {
@@ -370,7 +541,15 @@ export class SmartTtsRouter implements TtsPort {
     onEnergy: (energy: number) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    if (this.getSettings().provider === "local-tts") {
+    const provider = this.getSettings().provider;
+    if (provider === "wainao-tts") {
+      try {
+        await this.cloudPort.speak(text, onEnergy, signal);
+        return;
+      } catch {
+        if (signal.aborted) return;
+      }
+    } else if (provider === "local-tts") {
       try {
         await this.localPort.speak(text, onEnergy, signal);
         return;
@@ -382,6 +561,7 @@ export class SmartTtsRouter implements TtsPort {
   }
 
   stop(): void {
+    this.cloudPort.stop();
     this.localPort.stop();
     this.systemPort.stop();
   }

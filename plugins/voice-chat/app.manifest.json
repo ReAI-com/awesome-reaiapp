@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.voice-chat",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisherId": "52afa2f4-1e4c-4fca-b43f-2e5585c025eb",
   "oauthAppId": "1Y2RO97V5d1r4FDhyHqsm5DwMyMcPzm2",
   "name": "语音对话",
@@ -130,6 +130,11 @@
       "id": "cloud.model.invoke@1",
       "purpose": "使用你的账户模型额度进行低延迟流式语音对话生成（会产生模型调用用量）",
       "required": false
+    },
+    {
+      "id": "http.fetch@1",
+      "purpose": "在开启云端 Seed TTS 3.0 语音合成时，经宿主 OAuth 代签通道向 ReAI 模型网关请求短句语音合成（不含项目存储写入）",
+      "required": false
     }
   ],
   "requirementsVersion": "1.2",
@@ -177,7 +182,36 @@
   ],
   "network": {
     "policyVersion": 1,
-    "endpoints": []
+    "endpoints": [
+      {
+        "id": "wainao-tts",
+        "componentId": "ui",
+        "origins": [
+          "https://block2-api.wainao.chat"
+        ],
+        "pathPrefixes": [
+          "/api/model-gateway/v1/audio/speech"
+        ],
+        "methods": [
+          "POST"
+        ],
+        "owner": "reai",
+        "purpose": [
+          "inference"
+        ],
+        "dataCategories": [
+          "user_prompt"
+        ],
+        "retention": {
+          "mode": "none"
+        },
+        "required": false,
+        "providerMode": "host_brokered",
+        "auth": {
+          "mode": "oauth_app"
+        }
+      }
+    ]
   },
   "billing": {
     "mode": "none"
