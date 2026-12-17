@@ -16,7 +16,7 @@
 .vc-fallback-back {
   align-self: flex-start;
   margin: 8px 16px 0;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--divider);
   border-radius: 8px;
   background: var(--card-bg);
@@ -30,19 +30,24 @@
 }
 
 /* =========================================================================
-   主界面：《她》(Her) OS1 极简语音对话空间
-   外框保持 var(--bg) 与 44px 原生标题栏无接缝衔接；内嵌圆角舞台承载 OS1 氛围
+   主界面：《她》(Her, 2013) OS1 极简语音对话空间（致敬 Geoff McFetridge 原作）
+   外框保持 var(--bg) 与 44px 原生标题栏无接缝衔接；内嵌圆角舞台承载暖珊瑚朱红底与纤细纯白圆环
    ========================================================================= */
 .vc-stage-shell {
-  --vc-stage-bg: color-mix(in srgb, var(--bg, #f7f7fb) 91%, #e86b54 9%);
-  --vc-stage-border: color-mix(in srgb, var(--divider, rgba(0, 0, 0, 0.08)) 74%, rgba(217, 83, 63, 0.32) 26%);
-  --vc-stage-fg: var(--text-primary, #1f1a18);
-  --vc-stage-muted: var(--text-secondary, #6e5f5a);
-  --vc-stage-subtle: var(--text-tertiary, #8f7e78);
-  --vc-orb: #d9533f;
-  --vc-orb-soft: rgba(217, 83, 63, 0.24);
-  --vc-cta-bg: #d9533f;
-  --vc-cta-fg: #fffaf6;
+  --vc-stage-bg: radial-gradient(
+    circle at 50% 44%,
+    var(--vc-os1-coral-hi, #d04632) 0%,
+    var(--vc-os1-coral, #c43b28) 58%,
+    var(--vc-os1-coral-lo, #b63220) 100%
+  );
+  --vc-stage-border: var(--vc-os1-line, rgba(255, 255, 255, 0.24));
+  --vc-stage-fg: var(--vc-os1-pure, #ffffff);
+  --vc-stage-muted: var(--vc-os1-muted, rgba(255, 255, 255, 0.94));
+  --vc-stage-subtle: var(--vc-os1-subtle, rgba(255, 255, 255, 0.84));
+  --vc-orb: var(--vc-os1-pure, #ffffff);
+  --vc-orb-soft: var(--vc-os1-soft, rgba(255, 255, 255, 0.34));
+  --vc-cta-bg: var(--vc-os1-pure, #ffffff);
+  --vc-cta-fg: var(--vc-os1-ink, #b63220);
 
   flex: 1 1 auto;
   min-height: 0;
@@ -53,15 +58,37 @@
 }
 
 .vc-stage-shell[data-mood="os1-crimson"] {
-  --vc-stage-bg: #c84635;
-  --vc-stage-border: rgba(255, 246, 240, 0.22);
-  --vc-stage-fg: #fff8f4;
-  --vc-stage-muted: rgba(255, 246, 240, 0.84);
-  --vc-stage-subtle: rgba(255, 246, 240, 0.68);
-  --vc-orb: #fff7f2;
-  --vc-orb-soft: rgba(255, 247, 242, 0.28);
-  --vc-cta-bg: #fff7f2;
-  --vc-cta-fg: #b83b2b;
+  --vc-stage-bg: radial-gradient(
+    circle at 50% 44%,
+    var(--vc-os1-coral-hi, #d04632) 0%,
+    var(--vc-os1-coral, #c43b28) 58%,
+    var(--vc-os1-coral-lo, #b63220) 100%
+  );
+  --vc-stage-border: var(--vc-os1-line, rgba(255, 255, 255, 0.24));
+  --vc-stage-fg: var(--vc-os1-pure, #ffffff);
+  --vc-stage-muted: var(--vc-os1-muted, rgba(255, 255, 255, 0.94));
+  --vc-stage-subtle: var(--vc-os1-subtle, rgba(255, 255, 255, 0.84));
+  --vc-orb: var(--vc-os1-pure, #ffffff);
+  --vc-orb-soft: var(--vc-os1-soft, rgba(255, 255, 255, 0.34));
+  --vc-cta-bg: var(--vc-os1-pure, #ffffff);
+  --vc-cta-fg: var(--vc-os1-ink, #b63220);
+}
+
+.vc-stage-shell[data-mood="os1-auto"] {
+  --vc-stage-bg: radial-gradient(
+    circle at 50% 44%,
+    color-mix(in srgb, var(--vc-os1-auto-hi, #d44b37) 88%, var(--bg, #1f1a18) 12%) 0%,
+    color-mix(in srgb, var(--vc-os1-auto-mid, #c43b28) 88%, var(--bg, #1f1a18) 12%) 62%,
+    color-mix(in srgb, var(--vc-os1-auto-lo, #b2301f) 88%, var(--bg, #1f1a18) 12%) 100%
+  );
+  --vc-stage-border: var(--vc-os1-line, rgba(255, 255, 255, 0.24));
+  --vc-stage-fg: var(--vc-os1-pure, #ffffff);
+  --vc-stage-muted: var(--vc-os1-muted, rgba(255, 255, 255, 0.94));
+  --vc-stage-subtle: var(--vc-os1-subtle, rgba(255, 255, 255, 0.82));
+  --vc-orb: var(--vc-os1-pure, #ffffff);
+  --vc-orb-soft: var(--vc-os1-soft, rgba(255, 255, 255, 0.34));
+  --vc-cta-bg: var(--vc-os1-pure, #ffffff);
+  --vc-cta-fg: var(--vc-os1-ink, #b2301f);
 }
 
 .vc-stage-shell[data-mood="host"] {
@@ -70,16 +97,16 @@
   --vc-stage-fg: var(--text-primary);
   --vc-stage-muted: var(--text-secondary);
   --vc-stage-subtle: var(--text-tertiary);
-  --vc-orb: var(--accent, #d9533f);
-  --vc-orb-soft: var(--accent-soft, rgba(217, 83, 63, 0.2));
-  --vc-cta-bg: var(--accent, #d9533f);
-  --vc-cta-fg: #ffffff;
+  --vc-orb: var(--accent, #d14836);
+  --vc-orb-soft: var(--accent-soft, rgba(209, 72, 54, 0.18));
+  --vc-cta-bg: var(--accent, #d14836);
+  --vc-cta-fg: var(--vc-os1-pure, #ffffff);
 }
 
 .vc-stage-card {
   flex: 1 1 auto;
   min-height: 0;
-  border-radius: 22px;
+  border-radius: 16px;
   border: 1px solid var(--vc-stage-border);
   background: var(--vc-stage-bg);
   color: var(--vc-stage-fg);
@@ -95,7 +122,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-align: center;
 }
 
@@ -111,8 +138,8 @@
 .vc-brain-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
+  gap: 8px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--vc-stage-border);
   color: var(--vc-stage-muted);
@@ -125,8 +152,8 @@
 }
 
 .vc-live-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--vc-orb);
 }
@@ -145,7 +172,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 16px;
 }
 
 .vc-orb-trigger {
@@ -170,7 +197,7 @@
 
 .vc-orb-trigger:focus-visible {
   outline: 2px solid var(--vc-orb);
-  outline-offset: 6px;
+  outline-offset: 4px;
 }
 
 .vc-orb-canvas {
@@ -202,29 +229,59 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vc-auth-cta {
+  min-height: 36px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--vc-cta-bg);
+  color: var(--vc-cta-fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  box-shadow: var(--card-shadow, 0 4px 12px rgba(0, 0, 0, 0.14));
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.vc-auth-cta[hidden] {
+  display: none;
+}
+
+.vc-auth-cta:hover {
+  opacity: 0.92;
+}
+
+.vc-auth-cta:focus-visible {
+  outline: 2px solid var(--vc-orb);
+  outline-offset: 4px;
 }
 
 .vc-call-cta {
-  min-height: 42px;
-  padding: 0 24px;
+  min-height: 36px;
+  padding: 0 16px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: var(--vc-cta-bg);
   color: var(--vc-cta-fg);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: var(--card-shadow, 0 4px 14px rgba(0, 0, 0, 0.08));
+  box-shadow: var(--card-shadow, 0 4px 12px rgba(0, 0, 0, 0.1));
   transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.25s ease;
 }
 
 .vc-call-cta[data-active="true"] {
-  background: transparent;
-  color: var(--vc-stage-fg);
+  background: var(--vc-os1-pill, rgba(255, 255, 255, 0.08));
+  color: var(--vc-stage-muted);
   border-color: var(--vc-stage-border);
   box-shadow: none;
 }
@@ -235,12 +292,16 @@
 
 .vc-call-cta:focus-visible {
   outline: 2px solid var(--vc-orb);
-  outline-offset: 3px;
+  outline-offset: 4px;
 }
 
 .vc-call-cta-icon {
   display: inline-flex;
   align-items: center;
+}
+
+.vc-call-cta-icon svg {
+  stroke-width: 2;
 }
 
 /* =========================================================================
@@ -264,7 +325,7 @@
   padding: 20px 28px 40px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
 
 .vc-settings-header h1 {
@@ -298,7 +359,7 @@
 
 .vc-card {
   border: 1px solid var(--divider);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--card-bg);
   box-shadow: var(--card-shadow);
   overflow: hidden;
@@ -325,7 +386,7 @@
 .vc-row-stack {
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 12px;
 }
 
 .vc-stack-head {
@@ -348,7 +409,7 @@
 }
 
 .vc-row-hint {
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 12px;
   line-height: 17px;
   color: var(--text-tertiary);
@@ -370,14 +431,14 @@
 .vc-select,
 .vc-input {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   min-width: 190px;
   max-width: 250px;
 }
 
 .vc-textarea {
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 12px;
   resize: vertical;
   min-height: 68px;
 }
@@ -389,15 +450,15 @@
 .vc-ghost-btn:focus-visible,
 .vc-mood-card:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 .vc-toggle {
   width: 38px;
   height: 22px;
   flex-shrink: 0;
-  padding: 2px;
-  border: 0;
+  padding: 0;
+  border: 2px solid transparent;
   border-radius: 999px;
   background: var(--divider);
   display: inline-flex;
@@ -411,12 +472,12 @@
   height: 18px;
   border-radius: 50%;
   background: var(--card-bg, #ffffff);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--card-shadow);
   transition: transform 0.16s ease;
 }
 
 .vc-toggle.on {
-  background: #d9533f;
+  background: var(--vc-os1-coral, #d14836);
 }
 
 .vc-toggle.on i {
@@ -444,7 +505,7 @@
 
 .vc-status-tag {
   flex-shrink: 0;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--bound-line, var(--divider));
   background: var(--bound-soft, var(--accent-soft));
@@ -461,8 +522,8 @@
 
 .vc-mood-card {
   min-height: 44px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
   border: 1px solid var(--divider);
   background: var(--bg);
   color: var(--text-secondary);
@@ -481,8 +542,8 @@
 }
 
 .vc-mood-card.active {
-  border-color: #d9533f;
-  background: color-mix(in srgb, #d9533f 10%, var(--card-bg));
+  border-color: var(--vc-os1-coral, #d14836);
+  background: color-mix(in srgb, var(--vc-os1-coral, #d14836) 10%, var(--card-bg));
   color: var(--text-primary);
 }
 
@@ -491,15 +552,23 @@
   height: 16px;
   border-radius: 50%;
   flex-shrink: 0;
-  border: 1px solid rgba(127, 127, 127, 0.28);
+  border: 1px solid var(--divider);
 }
 
 .vc-swatch-auto {
-  background: linear-gradient(135deg, #fbf6f0 48%, #d9533f 52%);
+  background: linear-gradient(
+    135deg,
+    var(--vc-os1-auto-hi, #df5c48) 48%,
+    var(--vc-os1-auto-lo, #b63a2a) 52%
+  );
 }
 
 .vc-swatch-crimson {
-  background: #c84635;
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--vc-os1-pure, #ffffff) 0 24%,
+    var(--vc-os1-coral, #d14836) 28% 100%
+  );
 }
 
 .vc-swatch-host {
@@ -547,14 +616,18 @@
   cursor: pointer;
 }
 
-.vc-footer-link:hover,
+.vc-footer-link:hover {
+  background: var(--accent-soft);
+}
+
 .vc-footer-link:focus-visible {
   background: var(--accent-soft);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .vc-info-card {
-  padding: 14px 16px;
+  padding: 16px;
 }
 
 .vc-info-card[hidden] {
@@ -597,7 +670,7 @@
   margin: 0;
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 6px 16px;
+  gap: 8px 16px;
   font-size: 12px;
   line-height: 19px;
 }
@@ -635,6 +708,7 @@
   .vc-stage-card,
   .vc-orb-trigger,
   .vc-subtitle,
+  .vc-auth-cta,
   .vc-call-cta,
   .vc-toggle,
   .vc-toggle i {

@@ -2,6 +2,41 @@
 
 本文件记录「语音对话」（`com.reai.voice-chat`）每个候选及发布版本的实际改动。
 
+## 0.2.2
+
+### 对接外脑模型网关 Seed TTS 3.0 轻量合成与版本目录对齐
+
+配合外脑平台统一低延迟语音底座上线情况，核查并完成语音对话插件的云端语音合成适配与兼容性收敛：
+
+- 新增：在设置页语音合成通道中新增「外脑云端 Seed TTS 3.0（团子）」，经宿主 `http.fetch@1`（`oauth_app` 托管代签）请求 `POST /api/model-gateway/v1/audio/speech`，默认使用已上架的 `seed-tts-3-0` 与音色 `multi_female_tuanzi_v3_uranus_bigtts`，省略 `project_id` 与 `Idempotency-Key` 走 ephemeral 无存储直返音频；未授权、未登录或异常时自动回退系统自然语音。
+- 改进：自动将旧版配置中的退役 `seed-tts-2-0` 与 `wainao` 提供方标记平滑迁移至 `seed-tts-3-0` / `wainao-tts`；默认保持零配置零计费的系统自然语音，避免意外扣费。
+- 说明：外脑流式大模型对话继续通过宿主 `agent.session@2` 与 `cloud.model.invoke@1`（`text-default` / `text-quality` 档位）流式推进；因宿主插件 WebView CSP、`http.fetch@1` 禁止 WebSocket 升级以及当前 `@reai/app-sdk` 尚未开放流式 ASR/Realtime WS 桥接，流式 ASR 2.0 WS（`/audio/transcriptions/stream`）与纯音频 Realtime WS（`/realtime/sessions`）暂保持本地 SenseVoice / 宿主通道并待平台配置 Realtime 模型计费规则及宿主开放对应能力后再接入。
+
+## 0.2.1
+
+### 真机硬件音频租约自愈、统一 Agent 工具接入与扬声器回声抑制
+
+针对实体键盘真机免手触对话与宿主最新统一 Agent 规范完成深度加固，确保长时间连续交谈不因 USB 音频闪断或扬声器尾音自触发而中断。
+
+- 新增：接入宿主统一 Agent 只读与联网工具（`web_search`、`web_fetch`、`device_status`、`app_environment`），支持在设置中一键开关联网检索与设备状态感知，并在等待用户确认工具依赖时实时展示提示。
+- 改进：对齐宿主单一统一 Agent 架构（`runtime: "auto"`），收敛设置页为 100% 真实生效的本机/宿主受管通道，自动兼容迁移旧版偏好项。
+- 修复：对齐宿主 `audio.clips@1` 每应用 5 分钟 256 条操作记录与 10 分钟 256 个片段的预算约束，升级为单片段 50ms 子帧 VAD、单片段直接转写快路径与滚动预算调速器，消除免手触连续挂机约 20 秒后触发 `AUDIO_BUDGET_EXCEEDED`（「音频片段数量或内存预算已满」）中断的问题。
+- 修复：针对实体键盘 USB HID / BLE 偶发 `stream_lease_lost`（短暂 `AUDIO_SOURCE_UNAVAILABLE` 与音频时间轴 gap）增加有界自动退避重连，免手触倾听可在硬件重握手后无缝自愈，不再意外退回暂停态。
+- 修复：修正 `agent.session@2` 流式 `SessionEvent::Message` 的 `append` 多段增量拼接逻辑，确保调用工具前后的多段口语回复完整播报不丢句。
+- 修复：增加 AI 语音播报结束后的房间残响保护窗（220ms）、外放起音瞬态跳过与自回声文本过滤，防止外放扬声器尾音被误识别为用户提问。
+
+## 0.2.0
+
+### 免手触连续语音对话全链路打通与原片级 OS1 橙底立体白环
+
+打通「语音输入 → 本地 SenseVoice 语音转文本 → Agent / 外脑模型流式推理 → 返回口语文本 → 分句流式语音合成」五阶段完整实时链路，并将交互与界面升级为免手触自然持续交谈与电影《她》（Her）原片级朱砂红橙底 + 饱满纯白圆环与三叶螺旋丝带。
+
+- 新增：免手触连续倾听与自然停顿检测（基于 `audio.capture@1` + `audio.clips@1` 滚动 PCM 能量检测与本机 SenseVoice-Int8 识别），打开界面即进入持续收音，无需点击圆环开启或结束发言。
+- 新增：对接底层统一 Agent 服务（`agent.session@2`）与 Host 外脑流式网关（`cloud.model.invoke@1`），绑定开放平台插件 OAuth 应用（`model-gateway:invoke`）以支持宿主安全代签；当内置 Agent 运行组件未就绪时自动平滑回退外脑流式对话。
+- 新增：首句标点流式切分与语音合成播报（默认零配置本机自然语音，可选联动「本地配音」定制音色），支持 AI 播报期间直接开口插话（Voice Barge-in）或轻触圆环随时打断并自动续听。
+- 改进：参照《她》（Her，2013）原片画面还原饱满高对比纯白立体圆环（`~7.4px–9.4px`）与思考态横向三叶扁平螺旋纸带；从 `0.1.0` 升级时自动迁移旧版预览默认项。
+- 修复：确保所有命令、事件与主界面在激活窗口内同步完成注册，消除首次导航时的 `SURFACE_NAV_COMMAND_UNDECLARED` 竞态。
+
 ## 0.1.0
 
 ### 极简实时语音对话界面与全解耦配置（初版候选）

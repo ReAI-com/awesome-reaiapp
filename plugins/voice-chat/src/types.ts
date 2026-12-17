@@ -1,25 +1,21 @@
-export type BrainMode = "agent-service" | "external-brain" | "custom-openai";
-export type AgentRuntimeChoice = "auto" | "pi" | "dsh" | "codex";
+export type BrainMode = "agent-service" | "external-brain";
+export type AgentRuntimeChoice = "auto" | "pi";
 export type AgentMemoryMode = "session" | "one-shot";
 export type ExternalBrainTier = "text-default" | "text-quality";
 
-export type SttProviderChoice = "voice-plugin" | "host-sensevoice" | "local-bridge";
+export type SttProviderChoice = "host-sensevoice" | "voice-plugin";
 export type SttLanguageChoice = "auto" | "zh" | "en";
 
-export type TtsProviderChoice =
-  | "system-speech"
-  | "wainao-gateway"
-  | "fish-audio"
-  | "minimax"
-  | "openai-compatible";
+export type TtsProviderChoice = "system-speech" | "local-tts" | "wainao-tts";
 
-export type WainaoTtsModel =
-  | "CosyVoice2"
-  | "qwen3-tts-flash"
-  | "step-tts-mini"
-  | "qwen-audio-3.0-tts-flash";
+export const WAINAO_GATEWAY_ORIGIN = "https://block2-api.wainao.chat";
+export const WAINAO_TTS_ENDPOINT_ID = "wainao-tts";
+export const WAINAO_TTS_SPEECH_PATH = "/api/model-gateway/v1/audio/speech";
+export const WAINAO_DEFAULT_CLOUD_TTS_MODEL = "seed-tts-3-0";
+export const WAINAO_DEFAULT_CLOUD_TTS_VOICE = "multi_female_tuanzi_v3_uranus_bigtts";
+export const WAINAO_TTS_MAX_INPUT_BYTES = 4096;
 
-export type Os1Mood = "os1-auto" | "os1-crimson" | "host";
+export type Os1Mood = "os1-crimson" | "os1-auto" | "host";
 
 export type OrbState = "idle" | "connecting" | "listening" | "thinking" | "speaking";
 
@@ -27,11 +23,9 @@ export interface BrainSettings {
   mode: BrainMode;
   agentRuntime: AgentRuntimeChoice;
   agentMemory: AgentMemoryMode;
+  enableAgentTools: boolean;
   fillerOnToolCall: boolean;
   externalBrainTier: ExternalBrainTier;
-  customBaseUrl: string;
-  customModel: string;
-  customApiKey: string;
   disableThinking: boolean;
   systemPrompt: string;
 }
@@ -39,17 +33,13 @@ export interface BrainSettings {
 export interface SttSettings {
   provider: SttProviderChoice;
   language: SttLanguageChoice;
-  localBridgeUrl: string;
 }
 
 export interface TtsSettings {
   provider: TtsProviderChoice;
-  wainaoModel: WainaoTtsModel;
-  wainaoProjectId: string;
-  endpointUrl: string;
-  modelId: string;
   voiceId: string;
-  apiKey: string;
+  cloudModel: string;
+  cloudVoice: string;
   speed: number;
   clauseStreaming: boolean;
 }
@@ -62,31 +52,45 @@ export interface ExperienceSettings {
 }
 
 export interface VoiceChatSettings {
-  schemaVersion: 1;
+  schemaVersion: 2;
   brain: BrainSettings;
   stt: SttSettings;
   tts: TtsSettings;
   experience: ExperienceSettings;
 }
 
-/**
- * 第二步（界面确认后实现）的三大解耦端口定义：
- * 语音交互界面与流水线只依赖这三个抽象接口，不耦合任何单一服务商或固定 Agent。
- */
+export interface SttCaptureCallbacks {
+  onListeningReady?(routeSource: string): void;
+  onInputEnergy?(energy: number): void;
+  onSpeechStart?(startMs: number): void;
+  onSpeechEnd?(): void;
+}
+
 export interface SttPort {
   readonly id: SttProviderChoice;
-  captureUtterance(signal: AbortSignal): Promise<{ text: string }>;
-  cancel(): Promise<void>;
+  captureUtterance(
+    signal: AbortSignal,
+    callbacks?: SttCaptureCallbacks,
+    resumeSpeechStartMs?: number,
+    notBeforeMs?: number,
+  ): Promise<{ text: string }>;
+  watchForBargeIn?(signal: AbortSignal, onEnergy?: (energy: number) => void): Promise<number | null>;
+  release(): Promise<void>;
 }
 
 export interface BrainTurnCallbacks {
   onDelta?(deltaText: string): void;
   onToolStarted?(toolName: string): void;
+  onWaitingUser?(label: string | null): void;
 }
 
 export interface BrainPort {
   readonly id: BrainMode;
-  runTurn(userText: string, callbacks: BrainTurnCallbacks, signal: AbortSignal): Promise<{ text: string }>;
+  runTurn(
+    userText: string,
+    callbacks: BrainTurnCallbacks,
+    signal: AbortSignal,
+  ): Promise<{ text: string; channelLabel?: string }>;
   resetSession(): Promise<void>;
 }
 
@@ -94,4 +98,21 @@ export interface TtsPort {
   readonly id: TtsProviderChoice;
   speak(text: string, onEnergy: (energy: number) => void, signal: AbortSignal): Promise<void>;
   stop(): void;
+}
+
+export interface VoiceSessionSnapshot {
+  orbState: OrbState;
+  paused: boolean;
+  hearingSpeech: boolean;
+  transcribing: boolean;
+  waitingUserLabel: string | null;
+  subtitleText: string;
+  subtitleRole: "user" | "assistant" | null;
+  statusCode: string | null;
+  statusDetail: string | null;
+  permissionBlocked: boolean;
+  managedResourceBlocked: boolean;
+  activeBrainLabel: string | null;
+  audioRouteSource: string | null;
+  turnCount: number;
 }

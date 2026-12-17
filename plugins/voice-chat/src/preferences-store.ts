@@ -2,59 +2,55 @@ export interface PrivateSettingsStore {
   get<T = unknown>(key: string): Promise<T | undefined>;
   set(key: string, value: unknown): Promise<void>;
 }
-import type {
-  AgentMemoryMode,
-  AgentRuntimeChoice,
-  BrainMode,
-  ExternalBrainTier,
-  Os1Mood,
-  SttLanguageChoice,
-  SttProviderChoice,
-  TtsProviderChoice,
-  VoiceChatSettings,
-  WainaoTtsModel,
+import {
+  type AgentMemoryMode,
+  type AgentRuntimeChoice,
+  type BrainMode,
+  type ExternalBrainTier,
+  type Os1Mood,
+  type SttLanguageChoice,
+  type SttProviderChoice,
+  type TtsProviderChoice,
+  type VoiceChatSettings,
+  WAINAO_DEFAULT_CLOUD_TTS_MODEL,
+  WAINAO_DEFAULT_CLOUD_TTS_VOICE,
 } from "./types";
 
-const STORAGE_KEY = "settings.v1";
+const STORAGE_KEY_V2 = "settings.v2";
+const LEGACY_STORAGE_KEY_V1 = "settings.v1";
 
 export const DEFAULT_VOICE_SYSTEM_PROMPT =
   "你是一个温和、敏锐、自然的实时语音对话伙伴。请直接用简短口语化的中文交流，每次回复尽量控制在一到三句话内，第一小句简短并带逗号以便即时语音播报。严禁输出任何 Markdown 格式符号（不要星号、井号、列表、代码块或表情符号），数字与单位用自然口语表达。";
 
 export const DEFAULT_VOICE_CHAT_SETTINGS: VoiceChatSettings = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   brain: {
     mode: "agent-service",
     agentRuntime: "auto",
     agentMemory: "session",
+    enableAgentTools: true,
     fillerOnToolCall: true,
     externalBrainTier: "text-default",
-    customBaseUrl: "https://api.deepseek.com/v1",
-    customModel: "deepseek-flash",
-    customApiKey: "",
     disableThinking: true,
     systemPrompt: DEFAULT_VOICE_SYSTEM_PROMPT,
   },
   stt: {
-    provider: "voice-plugin",
+    provider: "host-sensevoice",
     language: "auto",
-    localBridgeUrl: "http://127.0.0.1:7860",
   },
   tts: {
     provider: "system-speech",
-    wainaoModel: "CosyVoice2",
-    wainaoProjectId: "",
-    endpointUrl: "http://127.0.0.1:8080/v1/audio/speech",
-    modelId: "s2.1-pro",
     voiceId: "",
-    apiKey: "",
+    cloudModel: WAINAO_DEFAULT_CLOUD_TTS_MODEL,
+    cloudVoice: WAINAO_DEFAULT_CLOUD_TTS_VOICE,
     speed: 1.0,
     clauseStreaming: true,
   },
   experience: {
-    mood: "os1-auto",
+    mood: "os1-crimson",
     autoContinueListening: true,
     bargeInEnabled: true,
-    showSubtitles: false,
+    showSubtitles: true,
   },
 };
 
@@ -74,6 +70,7 @@ function cleanSpeed(val: unknown, fallback: number): number {
 
 export function normalizeVoiceChatSettings(raw: unknown): VoiceChatSettings {
   const src = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const isLegacyV1 = src.schemaVersion === 1;
   const b = typeof src.brain === "object" && src.brain !== null ? (src.brain as Record<string, unknown>) : {};
   const s = typeof src.stt === "object" && src.stt !== null ? (src.stt as Record<string, unknown>) : {};
   const t = typeof src.tts === "object" && src.tts !== null ? (src.tts as Record<string, unknown>) : {};
@@ -82,58 +79,66 @@ export function normalizeVoiceChatSettings(raw: unknown): VoiceChatSettings {
   const d = DEFAULT_VOICE_CHAT_SETTINGS;
   const promptText = cleanText(b.systemPrompt, d.brain.systemPrompt, 4000).trim();
 
+  // 从 0.1.0 预览态升级时，将预览默认的按键式 voice-plugin / 浅色氛围升级为连续免手触收音与经典橙底白环
+  const migratedProvider =
+    isLegacyV1 && s.provider === "voice-plugin" ? "host-sensevoice" : s.provider;
+  const migratedMood =
+    isLegacyV1 && e.mood === "os1-auto" ? "os1-crimson" : e.mood;
+  const migratedSubtitles =
+    isLegacyV1 && e.showSubtitles === false ? true : e.showSubtitles;
+  // 旧版 custom-openai 模式平滑迁移至已获权的外脑流式通道；旧版 dsh/codex 迁移至统一 Agent (auto)
+  const migratedBrainMode = b.mode === "custom-openai" ? "external-brain" : b.mode;
+  const migratedTtsProvider = t.provider === "wainao" ? "wainao-tts" : t.provider;
+  const rawCloudModel = cleanText(t.cloudModel ?? t.model, WAINAO_DEFAULT_CLOUD_TTS_MODEL, 128).trim();
+  const cloudModel =
+    rawCloudModel === WAINAO_DEFAULT_CLOUD_TTS_MODEL ? rawCloudModel : WAINAO_DEFAULT_CLOUD_TTS_MODEL;
+  const rawCloudVoice = cleanText(t.cloudVoice, WAINAO_DEFAULT_CLOUD_TTS_VOICE, 128).trim();
+  const cloudVoice =
+    rawCloudVoice === WAINAO_DEFAULT_CLOUD_TTS_VOICE ? rawCloudVoice : WAINAO_DEFAULT_CLOUD_TTS_VOICE;
+
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     brain: {
-      mode: oneOf<BrainMode>(b.mode, ["agent-service", "external-brain", "custom-openai"], d.brain.mode),
-      agentRuntime: oneOf<AgentRuntimeChoice>(b.agentRuntime, ["auto", "pi", "dsh", "codex"], d.brain.agentRuntime),
+      mode: oneOf<BrainMode>(migratedBrainMode, ["agent-service", "external-brain"], d.brain.mode),
+      agentRuntime: oneOf<AgentRuntimeChoice>(b.agentRuntime, ["auto", "pi"], d.brain.agentRuntime),
       agentMemory: oneOf<AgentMemoryMode>(b.agentMemory, ["session", "one-shot"], d.brain.agentMemory),
+      enableAgentTools:
+        typeof b.enableAgentTools === "boolean" ? b.enableAgentTools : d.brain.enableAgentTools,
       fillerOnToolCall: typeof b.fillerOnToolCall === "boolean" ? b.fillerOnToolCall : d.brain.fillerOnToolCall,
       externalBrainTier: oneOf<ExternalBrainTier>(
         b.externalBrainTier,
         ["text-default", "text-quality"],
         d.brain.externalBrainTier,
       ),
-      customBaseUrl: cleanText(b.customBaseUrl, d.brain.customBaseUrl, 512).trim() || d.brain.customBaseUrl,
-      customModel: cleanText(b.customModel, d.brain.customModel, 128).trim() || d.brain.customModel,
-      customApiKey: cleanText(b.customApiKey, "", 512).trim(),
       disableThinking: typeof b.disableThinking === "boolean" ? b.disableThinking : d.brain.disableThinking,
       systemPrompt: promptText || d.brain.systemPrompt,
     },
     stt: {
       provider: oneOf<SttProviderChoice>(
-        s.provider,
-        ["voice-plugin", "host-sensevoice", "local-bridge"],
+        migratedProvider,
+        ["host-sensevoice", "voice-plugin"],
         d.stt.provider,
       ),
       language: oneOf<SttLanguageChoice>(s.language, ["auto", "zh", "en"], d.stt.language),
-      localBridgeUrl: cleanText(s.localBridgeUrl, d.stt.localBridgeUrl, 512).trim() || d.stt.localBridgeUrl,
     },
     tts: {
       provider: oneOf<TtsProviderChoice>(
-        t.provider,
-        ["system-speech", "wainao-gateway", "fish-audio", "minimax", "openai-compatible"],
+        migratedTtsProvider,
+        ["system-speech", "local-tts", "wainao-tts"],
         d.tts.provider,
       ),
-      wainaoModel: oneOf<WainaoTtsModel>(
-        t.wainaoModel,
-        ["CosyVoice2", "qwen3-tts-flash", "step-tts-mini", "qwen-audio-3.0-tts-flash"],
-        d.tts.wainaoModel,
-      ),
-      wainaoProjectId: cleanText(t.wainaoProjectId, "", 128).trim(),
-      endpointUrl: cleanText(t.endpointUrl, d.tts.endpointUrl, 512).trim() || d.tts.endpointUrl,
-      modelId: cleanText(t.modelId, d.tts.modelId, 128).trim() || d.tts.modelId,
       voiceId: cleanText(t.voiceId, "", 128).trim(),
-      apiKey: cleanText(t.apiKey, "", 512).trim(),
+      cloudModel,
+      cloudVoice,
       speed: cleanSpeed(t.speed, d.tts.speed),
       clauseStreaming: typeof t.clauseStreaming === "boolean" ? t.clauseStreaming : d.tts.clauseStreaming,
     },
     experience: {
-      mood: oneOf<Os1Mood>(e.mood, ["os1-auto", "os1-crimson", "host"], d.experience.mood),
+      mood: oneOf<Os1Mood>(migratedMood, ["os1-crimson", "os1-auto", "host"], d.experience.mood),
       autoContinueListening:
         typeof e.autoContinueListening === "boolean" ? e.autoContinueListening : d.experience.autoContinueListening,
       bargeInEnabled: typeof e.bargeInEnabled === "boolean" ? e.bargeInEnabled : d.experience.bargeInEnabled,
-      showSubtitles: typeof e.showSubtitles === "boolean" ? e.showSubtitles : d.experience.showSubtitles,
+      showSubtitles: typeof migratedSubtitles === "boolean" ? migratedSubtitles : d.experience.showSubtitles,
     },
   };
 }
@@ -153,9 +158,16 @@ export class VoiceChatPreferencesStore {
 
   async load(): Promise<VoiceChatSettings> {
     if (!this.kv) return this.current;
-    const stored = await this.kv.get<unknown>(STORAGE_KEY);
-    if (stored !== undefined && stored !== null) {
-      this.current = normalizeVoiceChatSettings(stored);
+    const storedV2 = await this.kv.get<unknown>(STORAGE_KEY_V2);
+    if (storedV2 !== undefined && storedV2 !== null) {
+      this.current = normalizeVoiceChatSettings(storedV2);
+      this.emit();
+      return this.current;
+    }
+    const legacyV1 = await this.kv.get<unknown>(LEGACY_STORAGE_KEY_V1);
+    if (legacyV1 !== undefined && legacyV1 !== null) {
+      this.current = normalizeVoiceChatSettings(legacyV1);
+      await this.kv.set(STORAGE_KEY_V2, this.current).catch(() => undefined);
       this.emit();
     }
     return this.current;
@@ -164,7 +176,7 @@ export class VoiceChatPreferencesStore {
   async save(next: VoiceChatSettings): Promise<VoiceChatSettings> {
     const normalized = normalizeVoiceChatSettings(next);
     if (this.kv) {
-      await this.kv.set(STORAGE_KEY, normalized);
+      await this.kv.set(STORAGE_KEY_V2, normalized);
     }
     this.current = normalized;
     this.emit();
