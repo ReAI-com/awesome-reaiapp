@@ -647,3 +647,21 @@
   background: color-mix(in srgb, var(--text-tertiary) 45%, transparent);
   background-clip: padding-box;
 }
+
+.te-settings-open, .te-settings button {
+  border: 0; background: transparent; color: var(--text-primary);
+  font: inherit; cursor: pointer; padding: 8px; border-radius: 8px;
+}
+.te-settings-open:hover, .te-settings button:hover { background: var(--accent-soft); }
+.te-settings-open:focus-visible, .te-settings button:focus-visible { outline: 2px solid var(--accent); }
+.te-settings {
+  width: min(420px, 90%); max-height: 85%; overflow: auto; padding: 20px;
+  border: 1px solid var(--divider); border-radius: 14px; color: var(--text-primary);
+  background: var(--bg, Canvas);
+}
+.te-settings::backdrop { background: rgb(0 0 0 / 30%); }
+.te-settings header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.te-settings h2 { margin: 0; font-size: 17px; }
+.te-settings [role=status] { margin-top: 16px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.te-settings footer { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+.te-settings footer button { min-height: 44px; text-align: start; border-top: 1px solid var(--divider); border-radius: 0; overflow-wrap: anywhere; }

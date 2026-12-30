@@ -25,7 +25,9 @@ open-website/  中英文开放平台介绍站点
 ai-employee-workbench/  铆钉 · AI 员工工作台 3.0（独立 Web 应用，见目录内 README 与 deploy 文档）
 ```
 
-共 16 个官方插件源码：`agents-im`、`agents-tasks`、`browser`、`code-worker`、`codex-app`、`codex-link`、`computer`、`device-doctor`、`dsh-agent`、`files`、`pi-agent`、`podcast`、`terminal`、`text-editor`、`voice`、`wishing-wall`。其中 `pi-agent`、`dsh-agent`、`codex-app` **暂不上架、对用户目录不可见**（源码保留，不从本仓删除）。
+仓库有 19 个插件目录。17 个使用 `com.reai` 身份，包括 `agents-im`、`agents-tasks`、`browser`、`code-worker`、`codex-app`、`codex-link`、`computer`、`device-doctor`、`dsh-agent`、`files`、`pi-agent`、`podcast`、`terminal`、`text-editor`、`voice`、`voice-chat`、`wishing-wall`。另有两个使用示例身份的插件 `ai-employee` 和 `ai-patent-assistant`。其中 `pi-agent`、`dsh-agent`、`codex-app` **暂不上架、对用户目录不可见**（源码保留，不从本仓删除）。
+
+本地运行 `bun test scripts/plugin-release.test.ts` 可检查版本与包名、公开送审模板及本版本日志的一致性。此检查不读取私有身份，也不代表开发者中心已受理。
 
 每个插件使用稳定的 `appId`，独立维护 `app.manifest.json`、依赖锁、测试和版本记录。共享依赖变更后检查所有受影响插件。
 

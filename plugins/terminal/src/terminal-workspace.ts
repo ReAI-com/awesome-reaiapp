@@ -592,8 +592,9 @@ export async function mountTerminalWorkspace(
     const normalized = normalizeTerminalTabName(rawName);
     if (!normalized.ok) { messages.text(dialogError, normalized.error); return false; }
     setBusy(true);
+    let info: TerminalSessionInfo | null = null;
     try {
-      const info = await terminalClient.create({ rows: 24, cols: 80 });
+      info = await terminalClient.create({ rows: 24, cols: 80 });
       await createView(info);
       const tab = createTerminalTab(uniqueId("tab"), normalized.name, paneFromSession(info));
       tabs = [...tabs, tab];
@@ -602,6 +603,10 @@ export async function mountTerminalWorkspace(
       clearMessage();
       return true;
     } catch (cause) {
+      if (info) {
+        disposeView(info.id, false);
+        await terminalClient.close(info.id).catch(() => undefined);
+      }
       showMessage(() => messages.t("createFailed", { error: String(cause) }));
       return false;
     } finally {
@@ -628,7 +633,10 @@ export async function mountTerminalWorkspace(
       replaceTab(splitTerminalPane(current, paneId, paneFromSession(info), axis));
       clearMessage();
     } catch (cause) {
-      if (info) disposeView(info.id);
+      if (info) {
+        disposeView(info.id, false);
+        await terminalClient.close(info.id).catch(() => undefined);
+      }
       showMessage(() => messages.t("splitFailed", { error: String(cause) }));
     } finally {
       setBusy(false);
@@ -668,10 +676,14 @@ export async function mountTerminalWorkspace(
     const previousId = pane.sessionId;
     restartingIds.add(previousId);
     setBusy(true);
+    let replacementId: string | null = null;
     try {
       const info = await terminalClient.restart(previousId, 24, 80);
-      disposeView(previousId, false);
+      replacementId = info.id;
+      // Keep the old view alive until the replacement attaches successfully. If attach fails,
+      // the existing pane remains usable and the newly created session is closed below.
       await createView(info);
+      disposeView(previousId, false);
       const current = tabs.find((item) => item.id === tabId);
       const currentPane = current?.panes[paneId];
       if (!current || !currentPane || currentPane.sessionId !== previousId) {
@@ -696,6 +708,12 @@ export async function mountTerminalWorkspace(
       dynamicTitles = nextTitles;
       clearMessage();
     } catch (cause) {
+      // restart may have created a new session before its attach failed. Close it when
+      // present, while retaining the previous session and view for a retry.
+      if (replacementId && replacementId !== previousId) {
+        disposeView(replacementId, false);
+        await terminalClient.close(replacementId).catch(() => undefined);
+      }
       showMessage(() => messages.t("restartFailed", { error: String(cause) }));
     } finally {
       restartingIds.delete(previousId);

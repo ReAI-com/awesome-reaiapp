@@ -1,4 +1,6 @@
 import { createSurfaceLayout, type ResourceRoot, type ResourceStat } from "@reai/app-sdk/v1";
+import manifest from "../app.manifest.json";
+import notes from "../CHANGELOG.md" with { type: "text" };
 import { FILE_LIMITS, parseProjectId, validName } from "./adapter";
 import type { FilesController, FilesSnapshot, Operation } from "./controller";
 import { createTranslator } from "./i18n";
@@ -9,13 +11,16 @@ export type FilesViewController = Pick<FilesController,
   | "openText" | "edit" | "closeDraft" | "save" | "reloadFromDisk" | "saveAs" | "discardRecovered" | "createFile" | "createFolder"
   | "rename" | "remove" | "startImport" | "startExport" | "closeChooser" | "chooserOpenRoot" | "chooserPickFolder" | "chooserOpen"
   | "chooserGoTo" | "chooserLoadMore" | "exportHere" | "cancel" | "openCloudPicker" | "closeCloudPicker" | "loadProjects" | "attachCloud">;
-export interface FilesViewOptions { locale: string; pluginVersion: string }
+export interface FilesViewOptions { locale: string; pluginVersion: string; openExternal?: (url: string) => Promise<void> }
 
 type NamePurpose = "newFile" | "newFolder" | "rename" | "saveAs";
 type Dialog =
+  | { kind: "settings"; page: "main" | "notes" | "unavailable" | "opening" }
   | { kind: "name"; purpose: NamePurpose; value: string; item?: ResourceStat; touched: boolean }
   | { kind: "confirm"; purpose: "delete" | "deleteCloud" | "removeRoot" | "removeCloud" | "discard"; name: string; then: () => void };
 
+const aboutUrl = `https://open.reai.com/apps/${encodeURIComponent(manifest.appId)}`;
+const releaseNotes = notes.split(/^## +/m).slice(1).find(entry => entry.split(/\s/)[0] === manifest.version)?.replace(/^### +/gm, "").trim();
 const SPINNER_DELAY_MS = 400;
 /** Errors after which re-reading the folder is the right next step (cloud outcome unknown). */
 const REFRESH_CODES = new Set(["CLOUD_OUTCOME_UNKNOWN", "CLOUD_UNREACHABLE", "CLOUD_UNAVAILABLE", "CLOUD_IO_FAILED", "CLOUD_LOGIN_TEMPORARY"]);
@@ -167,7 +172,9 @@ export function createFilesView(root: HTMLElement, controller: FilesViewControll
       cloud = el("button", "files-btn files-cloud"); cloud.type = "button"; cloud.disabled = true; cloud.dataset.key = "cloud";
       cloud.append(svg("cloud"), document.createTextNode(`${t("toolbar.cloud")} · ${t("toolbar.cloudUnavailable")}`));
     }
-    row.append(label, chips, add, cloud);
+    const settings = button("settings", t("settings.title"), () => openDialog({ kind: "settings", page: "main" }));
+    settings.setAttribute("aria-haspopup", "dialog");
+    row.append(label, chips, add, cloud, settings);
     toolbar.append(row);
     if (state.availability === "ready") toolbar.append(el("p", "files-muted", t("toolbar.persistHint")));
   }
@@ -220,7 +227,7 @@ export function createFilesView(root: HTMLElement, controller: FilesViewControll
     const canSave = state.trail.length > 0 && !state.draft;
     actions.append(
       button("saveRecovered", t("actions.saveRecovered"), () => openDialog({ kind: "name", purpose: "saveAs", value: recovered.name, touched: false }), { op: "saveAs", disabled: !canSave }),
-      button("discardRecovered", t("actions.discardRecovered"), () => controller.discardRecovered()),
+      button("discardRecovered", t("actions.discardRecovered"), () => openDialog({ kind: "confirm", purpose: "discard", name: recovered.name, then: () => controller.discardRecovered() })),
     );
     card.append(recoveredText, actions);
     if (!canSave) card.append(el("p", "files-muted", t("recovered.needFolder")));
@@ -238,6 +245,10 @@ export function createFilesView(root: HTMLElement, controller: FilesViewControll
     content.replaceChildren();
     switch (state.availability) {
       case "checking":
+        if (!busy() && state.error) {
+          content.append(button("recheck", t("common.retry"), () => act(() => controller.init())));
+          return;
+        }
         content.append(statePanel(t("state.checking"), "", [], true)); return;
       case "notOpen":
         content.append(statePanel(t("state.notOpenTitle"), t("state.notOpenDetail"), [], true)); return;
@@ -496,7 +507,7 @@ export function createFilesView(root: HTMLElement, controller: FilesViewControll
     dialogLayer.replaceChildren();
     if (state.chooser) { dialogLayer.hidden = false; dialogLayer.append(renderChooser()); }
     else if (state.cloudPicker) { dialogLayer.hidden = false; dialogLayer.append(renderCloudPicker()); }
-    else if (dialog) { dialogLayer.hidden = false; dialogLayer.append(dialog.kind === "name" ? nameDialog(dialog) : confirmDialog(dialog)); }
+    else if (dialog) { dialogLayer.hidden = false; dialogLayer.append(dialog.kind === "settings" ? settingsDialog(dialog) : dialog.kind === "name" ? nameDialog(dialog) : confirmDialog(dialog)); }
     else {
       dialogLayer.hidden = true;
       stack.inert = false;
@@ -516,6 +527,43 @@ export function createFilesView(root: HTMLElement, controller: FilesViewControll
     if (inputSelection && target instanceof HTMLInputElement) {
       try { target.setSelectionRange(inputSelection[0], inputSelection[1], inputSelection[2] ?? "none"); } catch { /* value changed */ }
     }
+  }
+  function settingsDialog(current: Extract<Dialog, { kind: "settings" }>) {
+    const panel = el("section", "files-dialog files-settings");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-label", t("settings.title"));
+    const header = el("header", "files-dialog-head");
+    header.append(el("h2", "", t("settings.title")), button("closeSettings", t("common.close"), closeDialog, { iconOnly: true, icon: "x" }));
+    panel.append(header);
+    const changePage = (page: typeof current.page) => {
+      dialog = { kind: "settings", page };
+      renderDialog();
+      return dialog;
+    };
+    const version = button("version", t("settings.version", { version: manifest.version }), () => changePage("notes"));
+    version.setAttribute("aria-label", t("settings.view", { version: manifest.version }));
+    const about = button("about", t("settings.about"), async () => {
+      const pending = changePage("opening");
+      try {
+        if (options.openExternal) {
+          await options.openExternal(aboutUrl);
+          if (dialog === pending) changePage(current.page);
+          return;
+        }
+      } catch { /* Retain the exact address and allow a retry. */ }
+      if (dialog === pending) changePage("unavailable");
+    }, { disabled: current.page === "opening" });
+    about.setAttribute("aria-label", t("settings.aboutName", { name: t("metadata.name") }));
+    if (current.page === "notes" || current.page === "unavailable") {
+      const body = el("p", "files-settings-info", current.page === "notes" ? releaseNotes || t("settings.missing") : `${t("settings.unavailable")}\n${aboutUrl}`);
+      body.setAttribute("role", "status");
+      panel.append(body);
+    }
+    const footer = el("footer");
+    footer.append(version, about);
+    panel.append(footer);
+    return panel;
   }
   function nameDialog(current: Extract<Dialog, { kind: "name" }>) {
     const titles: Record<NamePurpose, string> = { newFile: t("dialog.newFileTitle"), newFolder: t("dialog.newFolderTitle"), rename: t("dialog.renameTitle", { name: current.item?.name ?? "" }), saveAs: t("dialog.saveAsTitle") };
@@ -620,7 +668,7 @@ export function createFilesView(root: HTMLElement, controller: FilesViewControll
     }
     const hadDialogItem = dialog?.kind === "name" && dialog.item && !snapshot.items.some((item) => same(item, dialog!.kind === "name" ? dialog!.item! : item));
     state = snapshot;
-    if (snapshot.availability !== "ready" || hadDialogItem) dialog = null;
+    if ((snapshot.availability !== "ready" && dialog?.kind !== "settings" && !(dialog?.kind === "confirm" && dialog.purpose === "discard" && snapshot.recovered)) || hadDialogItem) dialog = null;
     render();
   });
   function tickChooser() {

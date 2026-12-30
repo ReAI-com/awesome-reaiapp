@@ -25,6 +25,24 @@ export function fileLanguage(path: string): string {
 
 export const isMarkdownPath = (path: string): boolean => /\.(md|mdx|markdown)$/i.test(path);
 
+export interface UnsavedDocumentIdentity {
+  dirty: boolean;
+  workspaceId: string;
+  path: string;
+}
+
+/**
+ * Returns true when navigation would discard edits that have not been saved.
+ * A same-document refresh is safe, while switching files, folders, or workspaces is blocked.
+ */
+export function blocksUnsavedNavigation(
+  current: UnsavedDocumentIdentity | undefined,
+  target?: { workspaceId: string; path: string },
+): boolean {
+  if (!current?.dirty) return false;
+  return !target || current.workspaceId !== target.workspaceId || current.path !== target.path;
+}
+
 export type LineDiffOp = { type: "mut" | "add" | "del"; text: string };
 
 /** LCS 的行数上限。真实文本 Broker 上限 256 KB，但防御性再卡一道内存。 */

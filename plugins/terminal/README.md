@@ -1,12 +1,12 @@
 # 终端
 
-ReAI 插件 `com.reai.terminal`。当前源码版本为 `1.0.6`。提供多会话交互式终端界面。Host 管理 Shell 和 PTY。插件通过 `terminal.session@1` 接口操作会话。
+ReAI 插件 `com.reai.terminal`。当前源码版本为 `1.0.7`。提供多会话交互式终端界面。Host 管理 Shell 和 PTY。插件通过 `terminal.session@1` 接口操作会话。
 
 运行终端需要平台能力批准和用户授权。插件不能指定 Shell 可执行程序或注入启动环境。语言资源位于 `assets/locales/`。
 
 ## 本地构建
 
-先在仓库的 `packages/` 目录安装冻结依赖，再在本目录执行：
+先在仓库根目录执行 `bun scripts/verify-vendor-platform.ts`，再在本目录执行以下命令。
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
@@ -18,7 +18,7 @@ bun run test:contract
 bun run pack
 ```
 
-本目录依赖 `../../packages/` 中的 SDK 和工具。构建会重新生成 `dist/`、`build-manifest.json` 和 `.reaiapp`，这些产物不提交到 Git。
+本目录依赖 `../../vendor/platform/` 中的 SDK 和工具。构建会重新生成 `dist/`、`build-manifest.json` 和 `.reaiapp`，这些产物不提交到 Git。
 
 ## 提交检查
 

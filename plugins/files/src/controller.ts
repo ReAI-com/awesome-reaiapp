@@ -87,6 +87,8 @@ export class FilesController {
   private state = initial();
   private listeners = new Set<(state: FilesSnapshot) => void>();
   private active: Active | null = null;
+  // Keep only the first recovery in snapshots. Further entries stay in memory on this mount.
+  private readonly pendingRecoveries: NonNullable<FilesSnapshot["recovered"]>[] = [];
   private epoch = 1;
   private sequence = 1;
   private disposed = false;
@@ -114,6 +116,7 @@ export class FilesController {
   dispose(): void {
     if (this.disposed) return;
     this.epoch++;
+    this.pendingRecoveries.length = 0;
     // Drafts and recovered text belong to this mount only: wipe them on unmount.
     this.state = { ...initial(), cloudSupported: this.cloudSupported };
     this.disposed = true;
@@ -124,7 +127,7 @@ export class FilesController {
 
   // ---- roots -------------------------------------------------------------------------
   async init(): Promise<void> {
-    if (!this.files) return;
+    if (!this.files || this.disposed || this.active || this.state.availability === "stale" || this.state.draft?.dirty) return;
     this.patch({ availability: "checking", error: null });
     await this.run("roots", async () => {
       const roots = await this.loadRoots();
@@ -150,7 +153,7 @@ export class FilesController {
     await this.run("revokeRoot", async (active) => {
       const own = this.ownRoot(root);
       await this.call(active, () => this.files!.revokeRoot({ requestId: this.requestId(), grantRef: own.resource.grantRef }));
-      if (this.state.root?.resource.grantRef === own.resource.grantRef) this.clearFolder(true);
+      if (this.state.root?.resource.grantRef === own.resource.grantRef) this.clearFolder();
       if (this.state.chooser?.root?.resource.grantRef === own.resource.grantRef) this.patch({ chooser: { ...this.state.chooser, root: null, trail: [], items: [], nextCursor: null } });
       this.patch({ roots: this.state.roots.filter((item) => item.resource.grantRef !== own.resource.grantRef), notice: { kind: "rootRemoved", name: own.name } });
     });
@@ -304,11 +307,14 @@ export class FilesController {
         result = await this.writeStream(active, target, created, bytes.length, async (offset, max) => bytes.subarray(offset, offset + max));
       } catch (error) { await this.discardPlaceholder(target, created).catch((cleanup: unknown) => { throw graver(error, cleanup); }); throw error; }
       // Register the saved result first; the listing refresh is secondary.
-      this.patch({ selected: result, draft: { text, base: result, dirty: false }, conflict: false, ...(fromRecovered ? { recovered: null } : {}), notice: { kind: "saved", name: result.name } });
+      this.patch({ selected: result, draft: { text, base: result, dirty: false }, conflict: false, ...(fromRecovered ? { recovered: this.pendingRecoveries.shift() ?? null } : {}), notice: { kind: "saved", name: result.name } });
       await this.softReload(active, result);
     });
   }
-  discardRecovered(): void { this.patch({ recovered: null }); }
+  discardRecovered(): void {
+    if (this.state.busy || !this.state.recovered) return;
+    this.patch({ recovered: this.pendingRecoveries.shift() ?? null });
+  }
 
   // ---- folder mutations --------------------------------------------------------------
   async createFile(name: string): Promise<void> { await this.create(name, "file"); }
@@ -465,6 +471,7 @@ export class FilesController {
     if (code === "RESOURCE_SCOPE_STALE") {
       // The Surface/runtime/account that owned this view is gone (e.g. account switch): drop everything, keep nothing.
       this.epoch++;
+      this.pendingRecoveries.length = 0;
       this.state = { ...initial(), cloudSupported: this.cloudSupported, availability: "stale" };
       this.patch({});
       return;
@@ -510,15 +517,18 @@ export class FilesController {
   }
   /** Keeps unsaved text (never the folder) when access to the open folder disappears. */
   private revokeReset(): void {
-    const draft = this.state.draft;
-    const recovered = draft?.dirty ? { name: draft.base.name, text: draft.text } : this.state.recovered;
     this.epoch++;
-    this.clearFolder(false);
-    this.patch({ recovered, chooser: null, cloudPicker: null });
+    this.clearFolder();
+    this.patch({ chooser: null, cloudPicker: null });
   }
-  private clearFolder(keepDraft: boolean): void {
+  private clearFolder(): void {
     const draft = this.state.draft;
-    const recovered = keepDraft && draft?.dirty ? { name: draft.base.name, text: draft.text } : this.state.recovered;
+    let recovered = this.state.recovered;
+    if (draft?.dirty) {
+      const entry = { name: draft.base.name, text: draft.text };
+      if (recovered) this.pendingRecoveries.push(entry);
+      else recovered = entry;
+    }
     this.patch({ root: null, trail: [], items: [], nextCursor: null, selected: null, draft: null, conflict: false, recovered });
   }
   private async resyncRoots(): Promise<void> {

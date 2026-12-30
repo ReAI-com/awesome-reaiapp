@@ -23,6 +23,43 @@ const action = (root: HTMLElement, key: string) => root.querySelector<HTMLButton
 const settle = () => Bun.sleep(5);
 
 describe("availability states", () => {
+  test("the first failed folder listing can be retried without reopening the plugin", async () => {
+    const files = new SyntheticFiles();
+    files.addRoot("Notes", { "a.txt": "first" });
+    files.failNext("listRoots", "RESOURCE_IO_FAILED");
+    const m = await mount(files);
+    action(m.root, "recheck")!.click();
+    await settle();
+    expect(m.root.querySelector(".files-row")?.textContent).toContain("a.txt");
+    expect(m.controller.getSnapshot().error).toBeNull();
+    m.view.dispose();
+  });
+
+  test("a delayed Host navigation failure cannot replace newly opened release notes", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const controller = new FilesController(null);
+    let reject!: (error: Error) => void;
+    let target = "";
+    const view = createFilesView(root, controller, {
+      locale: "en", pluginVersion: "preview", openExternal: url => {
+        target = url;
+        return new Promise<void>((_, fail) => { reject = fail; });
+      },
+    });
+    action(root, "settings")!.click();
+    action(root, "about")!.click();
+    expect(target).toBe("https://open.reai.com/apps/com.reai.files");
+    action(root, "version")!.click();
+    reject(new Error("offline"));
+    await settle();
+    expect(root.querySelector(".files-settings-info")?.textContent).toContain("保留多份");
+    expect(root.querySelector(".files-settings-info")?.textContent).not.toContain(target);
+    action(root, "closeSettings")!.click();
+    expect(document.activeElement).toBe(action(root, "settings")!);
+    view.dispose();
+  });
+
   test("not open / not authorized / no roots each explain the next step", async () => {
     const closed = new SyntheticFiles(); closed.failNext("listRoots", "HOST_CAPABILITY_NOT_AVAILABLE");
     let m = await mount(closed);
@@ -156,6 +193,12 @@ describe("browsing and editing", () => {
     expect(panel.textContent).toContain("你有一段没保存的内容");
     expect(m.root.querySelector<HTMLTextAreaElement>(".files-recovered-text")!.value).toBe("未保存");
     expect(action(m.root, "saveRecovered")!.disabled).toBeTrue();
+    action(m.root, "discardRecovered")!.click();
+    action(m.root, "cancelDialog")!.click();
+    expect(m.controller.getSnapshot().recovered?.text).toBe("未保存");
+    action(m.root, "discardRecovered")!.click();
+    action(m.root, "confirmDialog")!.click();
+    expect(m.controller.getSnapshot().recovered).toBeNull();
     expect(m.root.textContent).toContain("先选择一个文件夹");
     m.view.dispose();
     expect(m.root.textContent).toBe("");

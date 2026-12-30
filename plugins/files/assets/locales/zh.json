@@ -13,6 +13,15 @@
       "projects": "用你自己的云端账号列出你可以访问的云项目，方便你选择要连接的项目"
     }
   },
+  "settings": {
+    "title": "设置",
+    "version": "版本 {version}",
+    "view": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "aboutName": "关于{name}",
+    "missing": "本版本暂无更新日志。",
+    "unavailable": "无法打开插件详情，请重试或复制下方地址。"
+  },
   "common": {
     "cancel": "取消",
     "retry": "重试",
