@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, symlink, readFile, unlink } from 'node:fs/promises';
+import { mkdtemp, rename, rm, writeFile, symlink, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import ExcelJS from 'exceljs';
@@ -43,11 +43,41 @@ test('scan snapshots updates, skips symlinks, and retains prior originals after 
   assert.equal(await readFile(revision.path, 'utf8'), 'first version');
   await unlink(source); await sources.scan(workspace.id);
   assert.equal(store.list('revisions', workspace.id).length, 2);
-  assert.equal(store.require<{ revisionId: string }>('files', original.id, workspace.id).revisionId, second.imported[0].revisionId);
+  const current = () => store.require<typeof original>('files', original.id, workspace.id);
+  assert.equal(current().revisionId, second.imported[0].revisionId);
+  assert.match(current().error!, /来源文件不存在/);
+  await writeFile(source, 'second version');
+  assert.equal((await sources.scan(workspace.id)).imported.length, 0);
+  assert.equal(current().error, undefined);
+  assert.equal(store.list('revisions', workspace.id).length, 2);
+  store.put('files', { ...current(), error: '清洗失败' });
+  await sources.scan(workspace.id);
+  assert.equal(current().error, '清洗失败');
 });
 
 test('application snapshot directory cannot escape the workspace through a symlink', async t => {
   const { directory, workspace, sources } = await setup(t);
   await symlink(directory, path.join(workspace.directory, '.ai-employee'));
   await assert.rejects(sources.upload(workspace.id, 'sample.txt', Buffer.from('safe')), /符号链接/);
+});
+
+test('scan excludes the application data folder even when it has a custom visible name', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'employee-custom-data-'));
+  const store = new Store(path.join(root, 'private-workbench-data'));
+  t.after(async () => { store.close(); await rm(root, { recursive: true, force: true }); });
+  await writeFile(path.join(store.dataDir, 'internal.txt'), 'internal');
+  await writeFile(path.join(root, 'notes.txt'), 'user data');
+  assert.throws(() => store.createWorkspace({ name: '私有目录', role: '隔离', directory: store.dataDir }), /应用数据目录/);
+  const workspace = store.createWorkspace({ name: '用户', role: '扫描', directory: root });
+  const scan = await new Sources(store).scan(workspace.id);
+  assert.deepEqual(scan.imported.map(file => file.name), ['notes.txt']);
+});
+
+test('a workspace root replaced by a symlink cannot redirect scan and upload', async t => {
+  const { directory, workspace, sources } = await setup(t);
+  const moved = path.join(directory, 'moved');
+  await rename(workspace.directory, moved);
+  await symlink(moved, workspace.directory);
+  await assert.rejects(sources.scan(workspace.id), /工作目录/);
+  await assert.rejects(sources.upload(workspace.id, 'example.txt', Buffer.from('data')), /工作目录/);
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Board, BoardRevision, Dataset } from '../shared/types.ts';
+import type { Board, BoardRevision, Dataset, PublicBoard } from '../shared/types.ts';
 import { Store, storeError } from './store.ts';
 
 const now = () => new Date().toISOString();
@@ -56,18 +56,13 @@ export class BoardService {
   private revision(board: Board, htmlPath: string, source: BoardRevision['source'], options: { runId?: string; restoredFrom?: number } = {}): BoardRevision {
     return { id: `${board.id}:v${boardVersion(board)}`, workspaceId: board.workspaceId, boardId: board.id, version: boardVersion(board), name: board.name, description: board.description, prompt: board.prompt, htmlPath, datasetIds: [...board.datasetIds], createdAt: board.updatedAt || board.createdAt, source, ...options };
   }
-  private transaction<T>(action: () => T): T {
-    this.store.db.exec('BEGIN IMMEDIATE');
-    try { const result = action(); this.store.db.exec('COMMIT'); return result; }
-    catch (error) { this.store.db.exec('ROLLBACK'); throw error; }
-  }
   async create(workspaceId: string, input: { name?: unknown; description?: unknown; prompt: string; html: unknown; datasetIds: unknown; runId?: string }, beforePublish?: () => void) {
     this.store.getWorkspace(workspaceId); validateBoardHtml(input.html);
     const datasetIds = this.datasets(workspaceId, input.datasetIds), name = title(input.name, '新看板'), desc = description(input.description, ''), id = randomUUID(), timestamp = now();
     const htmlPath = await this.artifact(workspaceId, id, 1, input.html);
     const board: Board = { id, workspaceId, name, description: desc, prompt: input.prompt, status: 'draft', htmlPath, token: randomUUID() + randomUUID(), datasetIds, createdAt: timestamp, updatedAt: timestamp, version: 1 };
     try {
-      return this.transaction(() => { beforePublish?.(); this.store.put('boards', board); this.store.put('boardVersions', this.revision(board, htmlPath, 'generated', { runId: input.runId })); return board; });
+      return this.store.transaction(() => { beforePublish?.(); this.store.put('boards', board); this.store.put('boardVersions', this.revision(board, htmlPath, 'generated', { runId: input.runId })); return board; });
     } catch (error) { await rm(htmlPath, { force: true }); throw error; }
   }
   versions(workspaceId: string, boardId: string) {
@@ -89,7 +84,7 @@ export class BoardService {
         legacy = this.revision(original, oldPath, 'legacy');
       }
       const htmlPath = await this.artifact(workspaceId, boardId, version, input.html); pending.push(htmlPath);
-      return this.transaction(() => {
+      return this.store.transaction(() => {
         const current = this.require(workspaceId, boardId); this.assertVersion(current, input.version); beforePublish?.();
         const next: Board = { ...current, name, description: desc, datasetIds, prompt: input.prompt ?? current.prompt, htmlPath, version, updatedAt: now() };
         if (legacy) this.store.put('boardVersions', legacy);
@@ -109,4 +104,4 @@ export class BoardService {
   }
 }
 
-export function publicBoard(board: Board) { const { token: _token, htmlPath: _path, ...result } = board; return { ...result, version: boardVersion(board) }; }
+export function publicBoard(board: Board): PublicBoard { const { token: _token, htmlPath: _path, ...result } = board; return { ...result, version: boardVersion(board) }; }

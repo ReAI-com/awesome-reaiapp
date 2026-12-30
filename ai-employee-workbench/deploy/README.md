@@ -1,6 +1,32 @@
 # 铆钉部署
 
-本目录提供 `https://maoding.reai.com` 的独立部署模板。应用运行在一个非 root 容器中，Nginx 终止 HTTPS；只有 `127.0.0.1:14317` 暴露给宿主机。数据库、上传文件、看板和 Agent 配置全部保存在专属 Docker volume `maoding_data`。不要运行多个应用副本或让多个实例共享此数据卷。
+本目录维护 [铆钉](https://maoding.reai.com) 的单实例部署。TLS 入口只负责 HTTPS 和反向代理，应用容器只运行在计算节点。代理通过加密内网访问计算节点指定地址的 14317 端口。生产数据使用已核验的绝对路径绑定挂载，容器内路径为 `/app/.data`。同一数据库只允许一个应用实例写入。
+
+## 升级既有生产实例
+
+此流程只适用于已有健康实例、`current` 指向上一发布目录、运行配置一致且数据库结构兼容的升级。确认没有用户操作，预留包含停服备份和健康检查的维护窗口。单实例更新期间会短暂中断服务。若需要迁移、改挂载或调整访问名单，先另行评估和授权。
+
+在本机私有配置 `~/.config/maoding/deploy.env`（权限 600）中提供 `MAODING_DEPLOY_HOST`、`MAODING_BIND_HOST`、`MAODING_REMOTE_BASE`、`MAODING_DATA_MOUNT` 和 `MAODING_ENV_FILE`。部署目标必须是已核验 SSH 主机密钥的计算节点。配置文件由 Bash 加载，仅使用可信的本机配置。两端需要 Python 3.9 以上版本。计算节点需要非交互式 sudo、Docker Compose v2、curl、Python SQLite JSON 支持，以及足够保存新版镜像、源码和完整数据备份的空间。
+
+PR 合并后，从与远端 main 提交完全一致的干净任务检出运行以下命令。
+
+```sh
+bash ai-employee-workbench/deploy/deploy-prod.sh
+```
+
+1. 启动脚本校验远端 main，优先选择 upstream。它只归档该提交中构建所需的文件，拒绝链接及未批准的类型。配置、归档和校验摘要经同一 SSH 会话传输。
+2. 计算节点持有排他锁，核对 `current`、配置文件、运行容器、固定 Compose 项目 `maoding`、服务、工作目录、端口和绑定挂载。新旧 Compose 解析结果都必须符合目标。目标不符时保留旧实例。
+3. 构建新镜像时维持旧实例服务。记录旧镜像及配置，检查是否还有执行中或排队中的 Agent 任务。正常停止旧实例后备份完整数据目录和 SHA-256 摘要，再启动新版。
+4. 容器身份、Docker 健康状态、内网和公网 `/healthz`、公网首页与匿名 API 拒绝均通过后，原子替换 `current`。停服后至切换期间的失败会尝试用已保留的旧镜像重启并复检。失败时命令始终返回非零，请核实回滚结果。
+5. 备份和历史镜像按私有材料保存。脚本不会自动还原数据。若机器断电、进程被强制终止或回滚未通过，请先核对运行容器、镜像、挂载与 `current`，在确认无人写入且恢复范围获批后再处理数据。应用存活检查不能证明登录后的业务流程正常。
+
+本地离线验证使用临时仓库、SQLite、文件锁和 Docker Compose 配置解析。SSH、容器操作与网络请求由测试替身接管。
+
+```sh
+bash -n ai-employee-workbench/deploy/deploy-prod.sh
+shellcheck ai-employee-workbench/deploy/deploy-prod.sh
+python3 -B ai-employee-workbench/deploy/test_release.py
+```
 
 ## 构建与配置
 
@@ -19,7 +45,7 @@ chmod 600 deploy/.env
 
 应用默认连接外脑官方 API。模型凭据或 OAuth token 不写入 Dockerfile、镜像构建参数、前端包或公开部署文件。`.env` 只供部署者读取。首次使用空数据卷；已有本机数据和凭据的迁移需要单独确认、备份并处理其中的绝对路径。
 
-将 `MAODING_RELEASE` 改成唯一版本标签；可通过 `MAODING_NODE_IMAGE` 指定已经核验的 Node 镜像 tag 或 digest。标准发布支持 TLS 入口与计算节点双机分离部署：真实主机、内网绑定地址 `MAODING_BIND_HOST`、数据挂载 `MAODING_DATA_MOUNT` 与远端 env 路径由操作员在本地 `~/.config/maoding/deploy.env` 配置，不写入公开仓库；合并到 `main` 后执行 `bash deploy/deploy-prod.sh` 完成增量构建与零停机切换（详见 [../.agents/skills/maoding-deploy/SKILL.md](../.agents/skills/maoding-deploy/SKILL.md)）。严禁将应用容器直接部署回 TLS 反代入口机。
+以下为独立环境的首次搭建示例。将 `MAODING_RELEASE` 改成唯一版本标签，可通过 `MAODING_NODE_IMAGE` 指定已经核验的 Node 镜像 tag 或 digest。示例默认绑定回环地址并创建命名卷，已有生产实例请使用上面的升级流程。
 
 以下命令始终显式指定配置文件，避免读取其他项目的 Compose：
 
@@ -34,7 +60,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml ps
 
 ## HTTPS 与 Nginx
 
-先确认目标主机、DNS、端口和现有 Nginx 布局。只新增铆钉自己的虚拟主机；不要替换全局 `nginx.conf`。模板使用 Certbot webroot `/var/www/certbot`。如宿主机采用其他 webroot，需同步修改两个模板与签发命令。
+公开模板以同机回环代理为例，分离部署时应在私有配置中沿用已核验的隧道目标。先确认目标主机、DNS、端口和现有 Nginx 布局。只新增铆钉自己的虚拟主机；不要替换全局 `nginx.conf`。模板使用 Certbot webroot `/var/www/certbot`。如宿主机采用其他 webroot，需同步修改两个模板与签发命令。
 
 1. 安装 `nginx/maoding.http.conf` 为专属虚拟主机，执行 `nginx -t`，通过后 reload Nginx。
 2. 使用现有 Certbot 账户为域名签发独立证书：

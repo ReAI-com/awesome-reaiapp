@@ -28,12 +28,35 @@ export async function request<T = unknown>(
   return data as T;
 }
 
+export function uploadReceipt(text: string, status: number, expected: number) {
+  let result;
+  try { result = JSON.parse(text); } catch { /* report the response status below */ }
+  if (status < 200 || status >= 300) {
+    throw new RequestError(
+      typeof result?.error === "string" ? result.error : `上传未完成 (${status})`,
+      status,
+    );
+  }
+  if (!Array.isArray(result?.files) || result.files.length !== expected ||
+    !result.files.every((file: unknown) => file && typeof file === "object" && "id" in file && typeof file.id === "string" && file.id)) {
+    throw new Error("未收到完整的上传回执，请先核对资料库再重试。");
+  }
+  return {
+    count: result.files.length as number,
+    autoQueued: Number.isSafeInteger(result.autoQueued) && result.autoQueued > 0 ? result.autoQueued as number : 0,
+  };
+}
+
 export function uploadFiles(
   path: string,
   files: File[],
   onProgress: (progress: number) => void,
-): Promise<unknown> {
+): Promise<ReturnType<typeof uploadReceipt>> {
   return new Promise((resolve, reject) => {
+    if (files.length > 20 || files.some(file => file.size > 30 * 1024 * 1024)) {
+      reject(new Error("单个文件最大 30 MB，每次最多上传 20 个文件。"));
+      return;
+    }
     const form = new FormData();
     for (const file of files) form.append("files", file);
     const xhr = new XMLHttpRequest();
@@ -46,15 +69,12 @@ export function uploadFiles(
     xhr.onerror = () => reject(new Error("上传连接中断，请重试。"));
     xhr.onabort = () => reject(new Error("上传已取消。"));
     xhr.onload = () => {
-      let result: { error?: string } = {};
-      try {
-        result = JSON.parse(xhr.responseText);
-      } catch {
-        /* preserve HTTP error */
-      }
       if (xhr.status === 401) window.dispatchEvent(new Event('workbench:unauthorized'));
-      if (xhr.status >= 200 && xhr.status < 300) resolve(result);
-      else reject(new Error(result.error || `上传未完成 (${xhr.status})`));
+      try {
+        resolve(uploadReceipt(xhr.responseText, xhr.status, files.length));
+      } catch (error) {
+        reject(error);
+      }
     };
     xhr.send(form);
   });

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { Workspace, WorkspaceState } from "../shared/types";
 import { activeStatus, request } from "./api";
+import { WorkspaceRequests, updateDraft } from "./workspace-state";
 import { AgentsView } from "./AgentsView";
 import { AuthGate, type AuthSession } from "./AuthGate";
 import { ChatPanel } from "./ChatPanel";
@@ -75,10 +76,9 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
   const [loggingOut, setLoggingOut] = useState(false);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
-  const selected = useRef("");
+  const [requests] = useState(() => new WorkspaceRequests());
   const [state, setState] = useState<WorkspaceState | null>(null);
   const latest = useRef<WorkspaceState | null>(null);
-  const refreshSequence = useRef(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState("overview");
@@ -111,8 +111,14 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
       error ? 8000 : 4000,
     );
   }, []);
+  const notifyWorkspace = useCallback((message: string, error = false) => {
+    if (requests.active(workspaceId)) notify(message, error);
+  }, [requests, workspaceId, notify]);
   const changeWorkspace = useCallback((id: string) => {
-    selected.current = id;
+    setWorkspaceMenu(false);
+    setSidebarOpen(false);
+    if (!requests.select(id)) return;
+    setToast(null);
     setWorkspaceId(id);
     setState(null);
     latest.current = null;
@@ -121,10 +127,8 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
     const restored = !canAdmin && managementViews.has(remembered) ? 'overview' : remembered;
     setView(names[restored] || restored.startsWith('board:') ? restored : 'overview');
     if (canAdmin && (restored === 'data' || restored === 'agents')) setAdmin(true);
-    setWorkspaceMenu(false);
-    setSidebarOpen(false);
     localStorage.setItem("employee-workbench:workspace", id);
-  }, [canAdmin]);
+  }, [canAdmin, requests]);
   const bootstrap = useCallback(async () => {
     setLoading(true);
     setLoadError("");
@@ -151,16 +155,12 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
   }, [bootstrap]);
   const refresh = useCallback(async () => {
     if (!workspaceId) return;
-    const sequence = ++refreshSequence.current;
-    const value = await request<WorkspaceState>(
-      `/api/workspaces/${workspaceId}/state`,
-    );
-    if (selected.current !== workspaceId || sequence !== refreshSequence.current)
-      return;
-    setState(value);
-    latest.current = value;
-    setLoadError("");
-  }, [workspaceId]);
+    await requests.refresh(workspaceId, () => request<WorkspaceState>(`${base}/state`), value => {
+      setState(value);
+      latest.current = value;
+      setLoadError("");
+    });
+  }, [base, requests, workspaceId]);
   useEffect(() => {
     if (!workspaceId) return;
     let alive = true;
@@ -169,7 +169,7 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
       try {
         await refresh();
       } catch (error) {
-        if (alive && selected.current === workspaceId)
+        if (alive && requests.active(workspaceId))
           setLoadError((error as Error).message);
       }
       if (alive)
@@ -185,7 +185,7 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
       alive = false;
       clearTimeout(timer);
     };
-  }, [workspaceId, refresh]);
+  }, [workspaceId, refresh, requests]);
   const mutate = useCallback(
     async <T,>(path: string, body?: unknown, method = "POST"): Promise<T> => {
       const result = await request<T>(`${base}${path}`, {
@@ -193,15 +193,16 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       await refresh().catch((error) => {
-        if (selected.current === workspaceId)
+        if (requests.active(workspaceId))
           setLoadError(`操作已保存，但列表刷新失败：${(error as Error).message}`);
       });
       return result;
     },
-    [base, refresh, workspaceId],
+    [base, refresh, requests, workspaceId],
   );
   const navigate = useCallback(
     (target: string) => {
+      if (!requests.active(workspaceId)) return;
       if (!canAdmin && managementViews.has(target)) { notify('该功能需要铆钉管理员权限', true); return; }
       if (target === "data" || target === "agents") setAdmin(true);
       setView(target);
@@ -209,7 +210,7 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
       localStorage.setItem(`employee-workbench:view:${workspaceId}`, target);
       setSidebarOpen(false);
     },
-    [workspaceId, canAdmin, notify],
+    [workspaceId, canAdmin, notify, requests],
   );
   async function created(workspace: Workspace) {
     setWorkspaces((prev) => [
@@ -507,7 +508,7 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
                 base,
                 refresh,
                 mutate,
-                notify,
+                notify: notifyWorkspace,
                 navigate,
                 admin: canAdmin && admin,
                 canAdmin,
@@ -557,7 +558,7 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
               base,
               refresh,
               mutate,
-              notify,
+              notify: notifyWorkspace,
               navigate,
               admin: canAdmin && admin,
               canAdmin,
@@ -567,8 +568,8 @@ function Workbench({ session, logout }: { session: AuthSession; logout: () => Pr
             <ChatPanel
               key={workspaceId}
               draft={drafts[workspaceId] || ""}
-              setDraft={(value) =>
-                setDrafts((prev) => ({ ...prev, [workspaceId]: value }))
+              setDraft={(value, expected) =>
+                setDrafts((prev) => updateDraft(prev, workspaceId, value, expected))
               }
               onClose={() => setChatOpen(false)}
             />
@@ -639,12 +640,13 @@ function CreateWorkspace({
     <Modal
       title="创建岗位工作区"
       subtitle="每个岗位拥有自己的资料、数据、看板和 Agent 配置。"
-      onClose={onClose}
+      onClose={() => { if (!saving) onClose(); }}
     >
       <form onSubmit={create}>
         <Field label="岗位名称">
           <input
             required
+            readOnly={saving}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例如：财务助理"
@@ -654,6 +656,7 @@ function CreateWorkspace({
         <Field label="岗位职责">
           <textarea
             required
+            readOnly={saving}
             rows={4}
             value={role}
             onChange={(e) => setRole(e.target.value)}
@@ -665,6 +668,7 @@ function CreateWorkspace({
           hint="填写本机绝对路径；留空由应用创建独立目录。上传文件和原件版本保存在该工作区。"
         >
           <input
+            readOnly={saving}
             value={directory}
             onChange={(e) => setDirectory(e.target.value)}
             placeholder="/absolute/path/to/workspace"
@@ -672,7 +676,7 @@ function CreateWorkspace({
         </Field>}
         <InlineError>{error}</InlineError>
         <div className="form-footer">
-          <button type="button" className="button subtle" onClick={onClose}>
+          <button type="button" className="button subtle" disabled={saving} onClick={onClose}>
             取消
           </button>
           <button className="button primary" disabled={saving}>

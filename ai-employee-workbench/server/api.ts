@@ -3,13 +3,13 @@ import multer from 'multer';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import Ajv from 'ajv';
 import { Store } from './store.ts';
 import { Sources, MAX_FILE_SIZE, failure } from './sources.ts';
 import { Pipeline } from './pipeline.ts';
 import { boardVersion, publicBoard } from './boards.ts';
 import { AutoCleaner } from './auto-cleaner.ts';
 import { registerFinanceApi } from './finance-api.ts';
+import { financeKindFromSpecId } from './finance.ts';
 import { createAuth, type AuthConfig } from './auth.ts';
 import { gatewayBase, resolveWainaoConfig, wainaoModels } from './wainao.ts';
 import type { AgentConfig, AgentId, AgentRun, Board, CleaningSpec, DataRecord, Dataset, Deliverable, JsonSchema, SourceFile } from '../shared/types.ts';
@@ -22,7 +22,7 @@ const equalToken = (left: string, right: string) => { const a = Buffer.from(left
 
 export function createApp(options: { dataDir: string; auth?: AuthConfig; authFetch?: typeof fetch }) {
   const dataDir = path.resolve(options.dataDir);
-  const publicOrigin = options.auth?.publicOrigin;
+  const publicOrigin = options.auth ? new URL(options.auth.publicOrigin).origin : undefined;
   const auth = options.auth ? createAuth({ dataDir, config: options.auth, fetch: options.authFetch }) : undefined;
   const managementOrigin = (req: Request) => publicOrigin || `http://${req.headers.host}`;
   const store = new Store(dataDir); const sources = new Sources(store);
@@ -47,8 +47,8 @@ export function createApp(options: { dataDir: string; auth?: AuthConfig; authFet
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     const boardId = (req.params as Record<string, string>).boardId;
     const board = store.listWorkspaces().flatMap(w => store.list<Board>('boards', w.id)).find(b => b.id === boardId);
-    const token = req.headers.authorization?.replace(/^Bearer /, '') || '';
-    if (!board || !equalToken(board.token, token)) return res.status(403).json({ error: '看板访问凭据无效' });
+    const token = req.headers.authorization?.match(/^Bearer +([^\s]+)$/i)?.[1];
+    if (!board || !token || !equalToken(board.token, token)) return res.status(403).json({ error: '看板访问凭据无效' });
     res.locals.board = board; next();
   });
   app.get('/board-api/:boardId/schema', (_req, res) => {
@@ -118,7 +118,7 @@ export function createApp(options: { dataDir: string; auth?: AuthConfig; authFet
   app.get('/api/workspaces/:wid/state', (req, res) => {
     const state = store.state(String(req.params.wid));
     if (auth && res.locals.identity.role !== 'admin') { state.agents = []; state.specs = []; }
-    res.json(state);
+    res.json({ ...state, boards: state.boards.map(publicBoard) });
   });
   app.post('/api/workspaces/:wid/scan', async (req, res) => res.json(await scan(String(req.params.wid))));
   app.post('/api/workspaces/:wid/automation', (req, res) => {
@@ -140,23 +140,27 @@ export function createApp(options: { dataDir: string; auth?: AuthConfig; authFet
   app.post('/api/workspaces/:wid/files/:fid/clean', (req, res) => res.status(202).json({ run: pipeline.clean(String(req.params.wid), String(req.params.fid)) }));
   app.post('/api/workspaces/:wid/runs/:rid/cancel', (req, res) => res.json({ run: pipeline.cancel(String(req.params.wid), String(req.params.rid)) }));
   app.post('/api/workspaces/:wid/runs/:rid/review', (req, res) => res.json(pipeline.review(String(req.params.wid), String(req.params.rid), req.body.records, req.body.replaceManual === true)));
-  const ajv = new Ajv({ strict: false });
   const specBody = (body: Record<string, unknown>) => {
     const schema = body.schema as JsonSchema | undefined;
-    if (schema) { if (schema.type !== 'object' || !schema.properties || !Object.keys(schema.properties).length) throw failure('Schema 必须是包含字段的 object'); try { ajv.compile(schema); } catch { throw failure('Schema 定义无效'); } }
+    if (schema) store.validator(schema);
     return { name: text(body.name, '规范名称', 100), description: String(body.description || '').slice(0, 2000), match: String(body.match || '*').slice(0, 2000), prompt: text(body.prompt, '清洗提示词'), ...(schema ? { schema } : {}) };
   };
-  app.post('/api/workspaces/:wid/specs', (req, res) => res.status(201).json(store.put('specs', { id: randomUUID(), workspaceId: String(req.params.wid), ...specBody(req.body), version: 1, createdAt: now() })));
+  app.post('/api/workspaces/:wid/specs', (req, res) => {
+    const wid = String(req.params.wid);
+    const create = () => store.put('specs', { id: randomUUID(), workspaceId: wid, ...specBody(req.body), version: 1, createdAt: now() });
+    res.status(201).json(store.getWorkspace(wid).finance?.enabled ? create() : store.changeRouting(wid, create));
+  });
   app.put('/api/workspaces/:wid/specs/:sid', (req, res) => {
     const wid = String(req.params.wid); const old = store.require<CleaningSpec>('specs', String(req.params.sid), wid);
     if (req.body.version !== old.version) throw failure('规范已被更新，请刷新后再保存', 409);
     const next = { id: old.id, workspaceId: wid, ...specBody(req.body), version: old.version + 1, createdAt: old.createdAt };
-    store.put('specVersions', { ...old, id: `${old.id}:v${old.version}`, specId: old.id });
-    store.put('specVersions', { ...next, id: `${next.id}:v${next.version}`, specId: next.id });
-    store.put('specs', next);
-    // Any routing rule change may change the selected spec; conservatively mark all completed inputs stale.
-    for (const file of store.list<SourceFile>('files', wid)) if (file.cleanedRevisionId) sources.setState({ ...file, generation: file.generation + 1 }, '有更新');
-    res.json(next);
+    const save = () => {
+      store.put('specVersions', { ...old, id: `${old.id}:v${old.version}`, specId: old.id });
+      store.put('specVersions', { ...next, id: `${next.id}:v${next.version}`, specId: next.id });
+      return store.put('specs', next);
+    };
+    const active = !store.getWorkspace(wid).finance?.enabled || financeKindFromSpecId(old.id);
+    res.json(active ? store.changeRouting(wid, save) : store.transaction(save));
   });
   app.put('/api/workspaces/:wid/agents/:aid', (req, res) => {
     const wid = String(req.params.wid), aid = String(req.params.aid) as AgentId;
@@ -195,7 +199,7 @@ export function createApp(options: { dataDir: string; auth?: AuthConfig; authFet
   app.post('/api/workspaces/:wid/boards/:bid/update', (req, res) => res.status(202).json({ run: pipeline.board(String(req.params.wid), text(req.body.prompt, '看板修改需求'), { boardId: String(req.params.bid), version: req.body.version }) }));
   app.post('/api/workspaces/:wid/boards/:bid/publish', (req, res) => {
     const board = store.require<Board>('boards', String(req.params.bid), String(req.params.wid));
-    res.json(store.put('boards', { ...board, status: 'published' }));
+    res.json(publicBoard(store.put('boards', { ...board, status: 'published' as const })));
   });
   app.get('/api/workspaces/:wid/boards/:bid/preview', async (req, res) => {
     const board = store.require<Board>('boards', String(req.params.bid), String(req.params.wid));
@@ -213,7 +217,11 @@ export function createApp(options: { dataDir: string; auth?: AuthConfig; authFet
     const bootstrap = `<script>\nwindow.employee=(()=>{const base=${safeJson(origin + '/board-api/' + board.id)},token=${safeJson(board.token)},activeVersion=${boardVersion(board)};async function call(route,body){const r=await fetch(base+route,{method:body?'POST':'GET',credentials:'omit',cache:'no-store',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const x=await r.json();if(!r.ok)throw Error(x.error||'请求失败');return x}let checking=false,reloading=false;const timer=setInterval(async()=>{if(checking||reloading)return;checking=true;try{const next=await call('/version');if(Number.isSafeInteger(next.version)&&next.version>activeVersion){reloading=true;if(parent!==window)parent.postMessage({type:'maoding-board-update',boardId:${safeJson(board.id)},version:next.version},'*');else location.reload()}}catch{}finally{checking=false}},3000);addEventListener('pagehide',()=>clearInterval(timer),{once:true});return Object.freeze({schema:()=>call('/schema'),records:(datasetId,offset=0,limit=100)=>call('/records?'+new URLSearchParams({datasetId,offset,limit})),create:(datasetId,data)=>call('/records',{datasetId,data}),revise:(id,version,data)=>call('/records/'+encodeURIComponent(id),{version,data}),version:()=>call('/version')})})();\n</script>`;
     const csp = `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src ${origin}; frame-src 'none'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts`;
     res.setHeader('Content-Security-Policy', csp);
-    res.type('html').send(html.replace(/<head([^>]*)>/i, `<head$1>${bootstrap}`).replace(!/<head[\s>]/i.test(html) ? /<html([^>]*)>/i : /NEVER_MATCH_PLACEHOLDER_4f2a/, `<html$1><head>${bootstrap}</head>`));
+    const headTag = /<head(?=[\s>])[^>]*>/i;
+    const page = headTag.test(html)
+      ? html.replace(headTag, tag => tag + bootstrap)
+      : html.replace(/<html(?=[\s>])[^>]*>/i, tag => tag + `<head>${bootstrap}</head>`);
+    res.type('html').send(page);
   });
   app.post('/api/workspaces/:wid/deliverables', (req, res) => res.status(202).json({ run: pipeline.deliverable(String(req.params.wid), text(req.body.prompt, '交付需求'), req.body.title) }));
   app.post('/api/workspaces/:wid/deliverables/:did/select', (req, res) => {

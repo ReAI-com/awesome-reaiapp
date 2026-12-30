@@ -14,7 +14,7 @@ import {
   SquareArrowOutUpRight,
   Undo2,
 } from "lucide-react";
-import type { Board, Deliverable } from "../shared/types";
+import type { PublicBoard, Deliverable } from "../shared/types";
 import { activeStatus, time } from "./api";
 import {
   Badge,
@@ -71,7 +71,7 @@ export function BoardsView({ boardId }: { boardId?: string }) {
       setBusy(false);
     }
   }
-  async function publish(item: Board) {
+  async function publish(item: PublicBoard) {
     setBusy(true);
     try {
       await mutate(`/boards/${item.id}/publish`);
@@ -237,13 +237,14 @@ export function BoardsView({ boardId }: { boardId?: string }) {
         <Modal
           title="让 Agent 生成看板"
           subtitle="描述看板的用途、展示内容和需要的操作。"
-          onClose={() => setCreating(false)}
+          onClose={() => { if (!busy) setCreating(false); }}
         >
           <form onSubmit={generate}>
             <Field label="看板需求">
               <textarea
                 rows={7}
                 required
+                readOnly={busy}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="我想看一个按月份汇总的收支看板，包含收入、支出和净额，也能展开查看对应记录…"
@@ -259,6 +260,7 @@ export function BoardsView({ boardId }: { boardId?: string }) {
               <button
                 type="button"
                 className="button subtle"
+                disabled={busy}
                 onClick={() => setCreating(false)}
               >
                 取消

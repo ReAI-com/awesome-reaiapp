@@ -10,6 +10,7 @@ import type { Store } from './store.ts';
 
 export const MAX_FILE_SIZE = 30 * 1024 * 1024;
 const MAX_TEXT = 160_000;
+const missingSource = '来源文件不存在；已保存的原件与结构化数据仍保留。';
 const skipped = new Set(['.ai-employee', '.git', 'node_modules', '.data', 'dist', '.DS_Store']);
 export interface SourceTableRow { source_row: number; source_sheet?: string; values: unknown[] }
 export interface ExtractedSource {
@@ -82,8 +83,13 @@ export class Sources {
       }
     });
   }
-  private async privateDirectory(workspace: Workspace, relative: string) {
+  private async workspaceRoot(workspace: Workspace) {
     const root = await fs.realpath(workspace.directory);
+    if (root !== workspace.directory || root === await fs.realpath(this.store.dataDir)) throw failure('工作目录已变更或与应用数据目录冲突，请检查工作目录');
+    return root;
+  }
+  private async privateDirectory(workspace: Workspace, relative: string) {
+    const root = await this.workspaceRoot(workspace);
     const target = path.resolve(root, relative);
     if (!inside(root, target)) throw failure('工作目录路径越界');
     // Check each existing component before mkdir/write: never follow an application-directory symlink.
@@ -97,21 +103,29 @@ export class Sources {
   }
   private async capture(workspace: Workspace, sourcePath: string, bytes: Buffer, existing?: SourceFile) {
     const hash = createHash('sha256').update(bytes).digest('hex');
-    if (existing?.hash === hash) return existing;
+    if (existing?.hash === hash) {
+      const current = this.store.require<SourceFile>('files', existing.id, workspace.id);
+      if (current.error !== missingSource) return current;
+      return this.store.put('files', { ...current, error: undefined, updatedAt: new Date().toISOString() });
+    }
     const id = existing?.id || randomUUID(); const revisionId = randomUUID();
     const directory = await this.privateDirectory(workspace, path.join('.ai-employee', 'originals', id));
     const originalPath = path.join(directory, revisionId + path.extname(sourcePath).toLowerCase());
     await fs.writeFile(originalPath, bytes, { flag: 'wx', mode: 0o400 });
     const revision: SourceRevision & { workspaceId: string } = { id: revisionId, workspaceId: workspace.id, fileId: id, hash, path: originalPath, size: bytes.length, createdAt: new Date().toISOString() };
-    if (!existing) this.store.put('files', { id, workspaceId: workspace.id, name: path.basename(sourcePath), sourcePath, revisionId: '', hash: '', size: 0, state: '上传中', generation: 0, updatedAt: new Date().toISOString() } satisfies SourceFile);
-    this.store.put('revisions', revision);
-    const latest = this.store.get<SourceFile>('files', id, workspace.id) || existing;
-    const file: SourceFile = { id, workspaceId: workspace.id, name: path.basename(sourcePath), sourcePath, revisionId, hash, size: bytes.length, state: latest?.cleanedRevisionId ? '有更新' : '上传完成', generation: (latest?.generation || 0) + 1, cleanedRevisionId: latest?.cleanedRevisionId, updatedAt: new Date().toISOString() };
-    this.store.put('files', file); this.event(file); return file;
+    return this.store.transaction(() => {
+      if (!existing) this.store.put('files', { id, workspaceId: workspace.id, name: path.basename(sourcePath), sourcePath, revisionId: '', hash: '', size: 0, state: '上传中', generation: 0, updatedAt: new Date().toISOString() } satisfies SourceFile);
+      if (existing) this.store.supersedeCleanings(workspace.id, '原件已更新，请重新清洗', id);
+      this.store.put('revisions', revision);
+      const latest = this.store.get<SourceFile>('files', id, workspace.id) || existing;
+      const file: SourceFile = { ...latest, error: undefined, id, workspaceId: workspace.id, name: path.basename(sourcePath), sourcePath, revisionId, hash, size: bytes.length, state: latest?.cleanedRevisionId ? '有更新' : '上传完成', generation: (latest?.generation || 0) + 1, cleanedRevisionId: latest?.cleanedRevisionId, updatedAt: new Date().toISOString() };
+      this.store.put('files', file); this.event(file); return file;
+    });
   }
   async scan(workspaceId: string) {
     return this.serial(workspaceId, async () => {
-      const workspace = this.store.getWorkspace(workspaceId); const root = await fs.realpath(workspace.directory);
+      const workspace = this.store.getWorkspace(workspaceId); const root = await this.workspaceRoot(workspace);
+      const dataRoot = await fs.realpath(this.store.dataDir);
       const existing = this.store.list<SourceFile>('files', workspaceId);
       const lookup = new Map(existing.filter(f => f.sourcePath).map(f => [f.sourcePath!, f]));
       const imported: SourceFile[] = []; const skippedFiles: { name: string; reason: string }[] = []; let count = 0;
@@ -121,6 +135,7 @@ export class Sources {
           if (skipped.has(entry.name) || entry.name.startsWith('.')) continue;
           if (++count > 4000) throw failure('本次扫描最多检查 4,000 个目录项，请选择更具体的工作目录');
           const candidate = path.join(directory, entry.name);
+          if (candidate === dataRoot) continue;
           if (entry.isSymbolicLink()) { skippedFiles.push({ name: entry.name, reason: '不跟随符号链接' }); continue; }
           if (entry.isDirectory()) { await walk(candidate, depth + 1); continue; }
           if (!entry.isFile()) continue;
@@ -138,7 +153,7 @@ export class Sources {
       for (const file of existing) {
         if (!file.sourcePath) continue;
         try { await fs.access(file.sourcePath); }
-        catch { const current = this.store.require<SourceFile>('files', file.id, workspaceId); this.store.put('files', { ...current, error: '来源文件不存在；已保存的原件与结构化数据仍保留。' }); }
+        catch { const current = this.store.require<SourceFile>('files', file.id, workspaceId); if (!current.error) this.store.put('files', { ...current, error: missingSource, updatedAt: new Date().toISOString() }); }
       }
       return { imported, skipped: skippedFiles };
     });

@@ -59,11 +59,14 @@ export function registerFinanceApi(app: Express, store: Store) {
     if (!['unselected', 'small_enterprise', 'enterprise'].includes(accountingBasis)) throw failure('请选择有效的会计制度');
     const currency = String(req.body.currency ?? workspace.finance?.currency ?? 'CNY').toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) throw failure('币种应为CNY等三位代码');
-    for (const spec of getFinanceStandardSpecs()) {
-      const id = financeSpecId(wid, spec.key);
-      if (!store.get('specs', id, wid)) store.put('specs', { id, workspaceId: wid, name: spec.name, description: spec.description, match: spec.match, prompt: spec.prompt, schema: spec.schema, version: 1, createdAt: new Date().toISOString() } satisfies CleaningSpec);
-    }
-    res.json({ workspace: store.updateWorkspace(wid, { finance: { enabled: true, accountingBasis, currency, openingBalancesComplete: typeof req.body.openingBalancesComplete === 'boolean' ? req.body.openingBalancesComplete : workspace.finance?.openingBalancesComplete || false } }) });
+    const setup = () => {
+      for (const spec of getFinanceStandardSpecs()) {
+        const id = financeSpecId(wid, spec.key);
+        if (!store.get('specs', id, wid)) store.put('specs', { id, workspaceId: wid, name: spec.name, description: spec.description, match: spec.match, prompt: spec.prompt, schema: spec.schema, version: 1, createdAt: new Date().toISOString() } satisfies CleaningSpec);
+      }
+      return store.updateWorkspace(wid, { finance: { enabled: true, accountingBasis, currency, openingBalancesComplete: typeof req.body.openingBalancesComplete === 'boolean' ? req.body.openingBalancesComplete : workspace.finance?.openingBalancesComplete || false } });
+    };
+    res.json({ workspace: workspace.finance?.enabled ? store.transaction(setup) : store.changeRouting(wid, setup) });
   });
   app.post('/api/workspaces/:wid/finance/confirm', (req, res) => {
     const wid = String(req.params.wid); const workspace = store.getWorkspace(wid);

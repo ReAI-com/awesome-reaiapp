@@ -54,12 +54,14 @@ async function loadSkills(skills: string[], cwd: string) {
   for (const configured of skills) {
     if (!configured.trim()) throw new Error('Skill 路径不能为空');
     const requested = path.resolve(cwd, configured);
-    if (!path.isAbsolute(configured) && (path.relative(cwd, requested).startsWith('..') || path.isAbsolute(path.relative(cwd, requested)))) {
+    const relative = path.relative(cwd, requested);
+    if (!path.isAbsolute(configured) && (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))) {
       throw new Error('相对 Skill 路径不能越出岗位工作目录；外部 Skill 请显式填写绝对路径');
     }
     const entry = await stat(requested);
     const filename = await realpath(entry.isDirectory() ? path.join(requested, 'SKILL.md') : requested);
-    if (!path.isAbsolute(configured) && (path.relative(cwd, filename).startsWith(`..${path.sep}`) || path.relative(cwd, filename) === '..')) throw new Error('相对 Skill 路径不能通过符号链接越出岗位工作目录');
+    const realRelative = path.relative(cwd, filename);
+    if (!path.isAbsolute(configured) && (realRelative.startsWith(`..${path.sep}`) || realRelative === '..' || path.isAbsolute(realRelative))) throw new Error('相对 Skill 路径不能通过符号链接越出岗位工作目录');
     const info = await stat(filename);
     if (!info.isFile() || !filename.endsWith('.md') || info.size > MAX_SKILL_BYTES) throw new Error('Skill 必须是小于 128 KiB 的 Markdown 文件');
     total += info.size;
@@ -127,7 +129,7 @@ async function connectMcp(config: AgentConfig, cwd: string, clients: McpClient[]
 }
 
 export async function runPi(input: {
-  config: AgentConfig; cwd: string; prompt: string; signal?: AbortSignal;
+  config: AgentConfig; cwd: string; skillRoot?: string; prompt: string; signal?: AbortSignal;
   onEvent?: (phase: string, message: string) => void; tools?: HarnessTool[];
 }): Promise<string> {
   const { config, signal } = input;
@@ -145,7 +147,7 @@ export async function runPi(input: {
   const redact = (message: string) => secrets.reduce((text, secret) => text.replaceAll(secret, '[已隐藏]'), message);
   const emit = (phase: string, message: string) => input.onEvent?.(phase, redact(message));
   const cwd = await realpath(input.cwd);
-  const skillInstructions = await loadSkills(config.skills ?? [], cwd);
+  const skillInstructions = await loadSkills(config.skills ?? [], input.skillRoot ?? cwd);
   const runtimeRoot = path.join(cwd, '.runtime', 'pi');
   await mkdir(runtimeRoot, { recursive: true, mode: 0o700 });
   const runDirectory = await mkdtemp(path.join(runtimeRoot, 'run-'));
