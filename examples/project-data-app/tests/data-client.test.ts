@@ -79,6 +79,30 @@ describe("source-bound project data OAuth subset (synthetic only)", () => {
     const c = new AbortController(); c.abort(); await expect(client.list(selected, 1, 5, c.signal)).rejects.toBeDefined();
     expect(host.networkRequests).toHaveLength(0);
   });
+  test("deleted rows are valid only in trash, never as active records or successful write receipts", async () => {
+    const { client } = rawClient(createDataFixture(), fixtureActor());
+    const active = await client.create(selected, {});
+    const deleted = { ...active, deleted_at: "2026-10-05T01:00:00Z" };
+    let writes = 0;
+    let readDeleted = true;
+    const api = createDataClient({ fetch: async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/schema")) return Response.json({ schema: { fields: [] } });
+      if (path.endsWith("/trash")) return Response.json({ data: [deleted] });
+      if (init?.method === "GET") return Response.json(readDeleted ? deleted : active);
+      writes++;
+      return Response.json(deleted);
+    } });
+    await expect(api.read(selected, active.id)).rejects.toMatchObject({ code: "DATA_RESPONSE_INVALID", uncertain: false });
+    await expect(api.remove(selected, active.id)).rejects.toMatchObject({ code: "DATA_RESPONSE_INVALID", uncertain: false });
+    expect(writes).toBe(0);
+    readDeleted = false;
+    const rejected = { code: "DATA_RESPONSE_INVALID", uncertain: true };
+    await expect(api.create(selected, {})).rejects.toMatchObject(rejected);
+    await expect(api.update(selected, active.id, {})).rejects.toMatchObject(rejected);
+    await expect(api.restore(selected, active.id)).rejects.toMatchObject(rejected);
+    expect(writes).toBe(3);
+  });
   test("malformed or mismatched success fails closed; failed mutations never retry and may be uncertain", async () => {
     const f = createDataFixture(); const { client } = rawClient(f, fixtureActor()); const row = await client.create(selected, {});
     const invalid = createDataClient({ fetch: async () => Response.json({ ...row, project_id: "other" }) });

@@ -18,6 +18,7 @@ const PERMISSION_CODES = new Set([
   "AI_PERMISSION_DENIED",
   "AGENT_SESSION_PERMISSION_REQUIRED",
   "AGENT_SESSION_PERMISSION_DENIED",
+  "AGENT_SESSION_NOT_GRANTED",
 ]);
 
 const RESOURCE_CODES = new Set([
@@ -96,6 +97,8 @@ export class VoiceConversationSession {
   private loopAbort: AbortController | null = null;
   private turnAbort: AbortController | null = null;
   private loopRunning = false;
+  private pendingRelease: Promise<void> | null = null;
+  private resetGeneration = 0;
   private disposed = false;
   private bootedOnce = false;
   private carryOverSpeechStartMs: number | undefined;
@@ -151,16 +154,25 @@ export class VoiceConversationSession {
     void this.runContinuousLoop();
   }
 
-  /** 暂停连续收音与当前播报，进入静默待机态。 */
-  pause(): void {
-    if (this.disposed) return;
+  private stopCaptureAndTurn(): void {
+    this.resetGeneration++;
     this.carryOverSpeechStartMs = undefined;
     this.manualInterruptRequested = false;
     this.turnAbort?.abort();
     this.loopAbort?.abort();
     this.deps.ttsPort.stop();
     this.deps.onEnergy?.(null);
-    void this.deps.getSttPort().release().catch(() => undefined);
+    if (!this.pendingRelease) {
+      this.pendingRelease = this.deps.getSttPort().release().catch(() => undefined).finally(() => {
+        this.pendingRelease = null;
+      });
+    }
+  }
+
+  /** 暂停连续收音与当前播报，进入静默待机态。 */
+  pause(): void {
+    if (this.disposed) return;
+    this.stopCaptureAndTurn();
     this.patch({
       orbState: "idle",
       paused: true,
@@ -211,13 +223,12 @@ export class VoiceConversationSession {
   /** 开启新一轮对话：清空上下文记忆并继续免手触倾听。 */
   async resetConversation(): Promise<void> {
     if (this.disposed) return;
-    this.carryOverSpeechStartMs = undefined;
+    this.pause();
+    const generation = this.resetGeneration;
     this.lastAssistantSpokenText = "";
     this.lastTtsEndedAtMs = -Infinity;
-    this.turnAbort?.abort();
-    this.deps.ttsPort.stop();
-    await this.deps.brainPort.resetSession().catch(() => undefined);
     this.patch({
+      activeBrainLabel: null,
       waitingUserLabel: null,
       subtitleText: "",
       subtitleRole: null,
@@ -225,7 +236,8 @@ export class VoiceConversationSession {
       statusDetail: null,
       turnCount: 0,
     });
-    if (this.snapshot.paused) {
+    await this.deps.brainPort.resetSession().catch(() => undefined);
+    if (this.resetGeneration === generation && this.snapshot.paused) {
       this.startHandsFree();
     }
   }
@@ -237,6 +249,8 @@ export class VoiceConversationSession {
     this.loopAbort = loopController;
 
     try {
+      if (this.pendingRelease) await this.pendingRelease;
+      if (loopController.signal.aborted) return;
       if (!this.bootedOnce) {
         this.bootedOnce = true;
         this.setOrb("connecting", { hearingSpeech: false, transcribing: false });
@@ -280,17 +294,21 @@ export class VoiceConversationSession {
             loopController.signal,
             {
               onListeningReady: (routeSource) => {
+                if (loopController.signal.aborted) return;
                 this.patch({ audioRouteSource: routeSource });
               },
               onInputEnergy: (energy) => {
+                if (loopController.signal.aborted) return;
                 if (this.snapshot.orbState === "listening") {
                   this.deps.onEnergy?.(energy);
                 }
               },
               onSpeechStart: () => {
+                if (loopController.signal.aborted) return;
                 this.patch({ hearingSpeech: true, transcribing: false });
               },
               onSpeechEnd: () => {
+                if (loopController.signal.aborted) return;
                 this.deps.onEnergy?.(0);
                 this.patch({ hearingSpeech: false, transcribing: true });
               },
@@ -346,6 +364,10 @@ export class VoiceConversationSession {
         this.loopAbort = null;
       }
       this.loopRunning = false;
+      // 暂停与继续可能发生在同一个事件周期，必须等旧循环退出后再取得下一份租约。
+      if (loopController.signal.aborted && !this.disposed && !this.snapshot.paused) {
+        void this.runContinuousLoop();
+      }
     }
   }
 
@@ -421,8 +443,12 @@ export class VoiceConversationSession {
           }
           if (brainFinished) break;
           await new Promise<void>((resolve) => {
-            wakeSpeaker = resolve;
-            turnController.signal.addEventListener("abort", () => resolve(), { once: true });
+            const resolveOnAbort = () => resolve();
+            wakeSpeaker = () => {
+              turnController.signal.removeEventListener("abort", resolveOnAbort);
+              resolve();
+            };
+            turnController.signal.addEventListener("abort", resolveOnAbort, { once: true });
           });
         }
       } finally {
@@ -430,7 +456,9 @@ export class VoiceConversationSession {
         await bargeInDone;
         this.deps.onEnergy?.(null);
       }
-    })();
+    })().catch((error) => {
+      if (!turnController.signal.aborted) this.handleBlockingError(extractErrorCode(error), error);
+    });
 
     try {
       const turnOutcome = await this.deps.brainPort.runTurn(
@@ -442,7 +470,7 @@ export class VoiceConversationSession {
             }
           },
           onToolStarted: () => {
-            if (!settings.brain.fillerOnToolCall || fillerTimer !== null) return;
+            if (turnController.signal.aborted || !settings.brain.fillerOnToolCall || fillerTimer !== null) return;
             fillerTimer = setTimeout(() => {
               if (!turnController.signal.aborted && speechQueue.length === 0 && !liveReplyPreview) {
                 enqueueClause("稍等，我帮你看一下。");
@@ -450,6 +478,7 @@ export class VoiceConversationSession {
             }, 850);
           },
           onDelta: (delta) => {
+            if (turnController.signal.aborted) return;
             if (fillerTimer !== null) {
               clearTimeout(fillerTimer);
               fillerTimer = null;
@@ -471,6 +500,7 @@ export class VoiceConversationSession {
         },
         turnController.signal,
       );
+      if (turnController.signal.aborted) return;
 
       if (fillerTimer !== null) {
         clearTimeout(fillerTimer);
@@ -522,41 +552,10 @@ export class VoiceConversationSession {
   }
 
   private handleBlockingError(code: string, error: unknown): void {
-    this.deps.ttsPort.stop();
-    this.deps.onEnergy?.(null);
+    this.stopCaptureAndTurn();
     const detail =
       (error as { userMessage?: unknown } | null)?.userMessage ??
       (error instanceof Error ? error.message : String(error));
-
-    if (PERMISSION_CODES.has(code)) {
-      this.patch({
-        orbState: "idle",
-        paused: true,
-        hearingSpeech: false,
-        transcribing: false,
-        waitingUserLabel: null,
-        statusCode: code,
-        statusDetail: String(detail),
-        permissionBlocked: true,
-        managedResourceBlocked: false,
-      });
-      return;
-    }
-
-    if (RESOURCE_CODES.has(code)) {
-      this.patch({
-        orbState: "idle",
-        paused: true,
-        hearingSpeech: false,
-        transcribing: false,
-        waitingUserLabel: null,
-        statusCode: code,
-        statusDetail: String(detail),
-        permissionBlocked: false,
-        managedResourceBlocked: true,
-      });
-      return;
-    }
 
     this.patch({
       orbState: "idle",
@@ -566,19 +565,15 @@ export class VoiceConversationSession {
       waitingUserLabel: null,
       statusCode: code,
       statusDetail: String(detail),
-      permissionBlocked: false,
-      managedResourceBlocked: false,
+      permissionBlocked: PERMISSION_CODES.has(code),
+      managedResourceBlocked: RESOURCE_CODES.has(code),
     });
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.turnAbort?.abort();
-    this.loopAbort?.abort();
-    this.deps.ttsPort.stop();
-    this.deps.onEnergy?.(null);
-    void this.deps.getSttPort().release().catch(() => undefined);
+    this.stopCaptureAndTurn();
     this.listeners.clear();
   }
 }

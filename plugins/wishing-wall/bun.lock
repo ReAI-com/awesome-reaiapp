@@ -5,6 +5,7 @@
     "": {
       "name": "reai-wishing-wall",
       "devDependencies": {
+        "@happy-dom/global-registrator": "20.12.0",
         "@reai/app-cli": "file:../../vendor/platform/4ed2325a750e/packs/app-cli.tgz",
         "@reai/app-contract": "file:../../vendor/platform/4ed2325a750e/packs/app-contract.tgz",
         "@reai/app-sdk": "file:../../vendor/platform/4ed2325a750e/packs/app-sdk.tgz",

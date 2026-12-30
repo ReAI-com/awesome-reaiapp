@@ -118,7 +118,7 @@ export async function handleRequest(request: Request, deps: ServerDeps, handlers
   const params = (body.params ?? {}) as Params;
 
   if (UNSUPPORTED.has(method)) return errorResponse(new ComputerError("UNSUPPORTED_ON_VM", `${method} 在 Agent 电脑上不可用`));
-  const handler = handlers[method];
+  const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined;
   if (!handler) return errorResponse(new ComputerError("NOT_FOUND", `未知方法：${method || "(空)"}`));
   if (USER_ONLY.has(method) && source !== "user") {
     return errorResponse(new ComputerError("FORBIDDEN", `${method} 只能由用户操作`));

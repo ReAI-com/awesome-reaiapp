@@ -16,6 +16,10 @@ import {
  */
 const activeUtterancePin = new Set<SpeechSynthesisUtterance>();
 
+function playbackError() {
+  return Object.assign(new Error("Speech playback failed"), { code: "TTS_PLAYBACK_FAILED" });
+}
+
 function containsChinese(text: string): boolean {
   return /\p{Script=Han}/u.test(text);
 }
@@ -105,24 +109,7 @@ export class SystemSpeechTtsPort implements TtsPort {
     const settings = this.getSettings();
     const speed = Math.min(1.3, Math.max(0.8, settings.speed || 1.0));
 
-    // 无浏览器语音引擎（如单测或受限无声环境）时按字数节奏平滑完成，保证流水线可测且不阻塞
-    if (!synth || !UtteranceCtor) {
-      const simulatedMs = Math.min(1800, Math.max(120, Math.round((trimmed.length * 45) / speed)));
-      onEnergy(0.52);
-      await new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, simulatedMs);
-        signal.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(t);
-            resolve();
-          },
-          { once: true },
-        );
-      });
-      onEnergy(0);
-      return;
-    }
+    if (!synth || !UtteranceCtor) throw playbackError();
 
     const voices = await waitVoicesReady(synth);
     if (signal.aborted) return;
@@ -138,14 +125,14 @@ export class SystemSpeechTtsPort implements TtsPort {
 
     activeUtterancePin.add(utterance);
 
-    await new Promise<void>((resolve) => {
+    await new Promise<void>((resolve, reject) => {
       let settled = false;
       let started = false;
       let boundaryPulse = 0.25;
       const startedAt = Date.now();
       const maxDurationMs = Math.max(4_500, Math.round((trimmed.length * 420) / speed) + 2_200);
 
-      const finish = () => {
+      const finish = (failed = false) => {
         if (settled) return;
         settled = true;
         activeUtterancePin.delete(utterance);
@@ -153,7 +140,8 @@ export class SystemSpeechTtsPort implements TtsPort {
         clearTimeout(watchdogTimer);
         signal.removeEventListener("abort", onAbort);
         onEnergy(0);
-        resolve();
+        if (failed && !signal.aborted) reject(playbackError());
+        else resolve();
       };
 
       const onAbort = () => {
@@ -173,7 +161,7 @@ export class SystemSpeechTtsPort implements TtsPort {
         boundaryPulse = 0.82;
       };
       utterance.onend = () => finish();
-      utterance.onerror = () => finish();
+      utterance.onerror = () => finish(true);
 
       const cadenceTimer = setInterval(() => {
         if (settled) return;
@@ -185,7 +173,7 @@ export class SystemSpeechTtsPort implements TtsPort {
           return;
         }
         if (!started && !engineBusy && Date.now() - startedAt > 1_800) {
-          finish();
+          finish(true);
           return;
         }
         boundaryPulse *= 0.78;
@@ -203,7 +191,7 @@ export class SystemSpeechTtsPort implements TtsPort {
         } catch {
           // ignore
         }
-        finish();
+        finish(true);
       }, maxDurationMs);
 
       signal.addEventListener("abort", onAbort, { once: true });
@@ -214,7 +202,7 @@ export class SystemSpeechTtsPort implements TtsPort {
         }
         synth.speak(utterance);
       } catch {
-        finish();
+        finish(true);
       }
     });
   }
@@ -268,25 +256,8 @@ class WebAudioElementPlayer {
     const { bytes, mimeType, playbackRate, fallbackDurationMs, onEnergy, signal } = options;
     if (signal.aborted) return;
     const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    if (raw.byteLength === 0) return;
-
-    if (typeof globalThis.Audio === "undefined" || typeof URL.createObjectURL !== "function") {
-      const rate = Math.min(1.3, Math.max(0.8, playbackRate || 1.0));
-      const simulatedMs = Math.min(1_800, Math.max(120, Math.round((fallbackDurationMs ?? 320) / rate)));
-      onEnergy(0.45);
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, simulatedMs);
-        signal.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
-      });
-      onEnergy(0);
-      return;
+    if (raw.byteLength === 0 || typeof globalThis.Audio === "undefined" || typeof URL.createObjectURL !== "function") {
+      throw playbackError();
     }
 
     const blobBytes = new Uint8Array(raw.byteLength);
@@ -318,23 +289,24 @@ class WebAudioElementPlayer {
     }
 
     try {
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         let done = false;
-        const finish = () => {
+        const finish = (failed = false) => {
           if (done) return;
           done = true;
           clearInterval(meterTimer);
           clearTimeout(guardTimer);
           signal.removeEventListener("abort", onAbort);
           onEnergy(0);
-          resolve();
+          if (failed && !signal.aborted) reject(playbackError());
+          else resolve();
         };
         const onAbort = () => {
           audio.pause();
           finish();
         };
-        audio.onended = finish;
-        audio.onerror = finish;
+        audio.onended = () => finish();
+        audio.onerror = () => finish(true);
         signal.addEventListener("abort", onAbort, { once: true });
 
         const meterTimer = setInterval(() => {
@@ -354,12 +326,19 @@ class WebAudioElementPlayer {
         }, 50);
 
         const guardTimer = setTimeout(
-          finish,
-          Math.max(4_000, (fallbackDurationMs || 4_000) + 2_500),
+          () => finish(true),
+          Math.max(4_000, (fallbackDurationMs || 4_000) / audio.playbackRate + 2_500),
         );
-        void audio.play().catch(finish);
+        try {
+          void audio.play().catch(() => finish(true));
+        } catch {
+          finish(true);
+        }
       });
     } finally {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
       if (this.activeAudio === audio) this.activeAudio = null;
       URL.revokeObjectURL(url);
       if (this.activeAudioCtx) {
@@ -391,7 +370,10 @@ export class LocalTtsServicePort implements TtsPort {
   readonly id = "local-tts" as const;
   private readonly player = new WebAudioElementPlayer();
 
-  constructor(private readonly ctx: Pick<AppContext, "services" | "evidence">) {}
+  constructor(
+    private readonly ctx: Pick<AppContext, "services" | "evidence">,
+    private readonly getSettings: () => TtsSettings,
+  ) {}
 
   async speak(
     text: string,
@@ -415,6 +397,7 @@ export class LocalTtsServicePort implements TtsPort {
     await this.player.play({
       bytes,
       mimeType: generated.mimeType || "audio/wav",
+      playbackRate: this.getSettings().speed,
       fallbackDurationMs: generated.durationMs || 3_000,
       onEnergy,
       signal,
@@ -528,7 +511,7 @@ export class SmartTtsRouter implements TtsPort {
     private readonly getSettings: () => TtsSettings,
   ) {
     this.systemPort = new SystemSpeechTtsPort(getSettings);
-    this.localPort = new LocalTtsServicePort(ctx);
+    this.localPort = new LocalTtsServicePort(ctx, getSettings);
     this.cloudPort = new WainaoGatewayTtsPort(ctx, getSettings);
   }
 

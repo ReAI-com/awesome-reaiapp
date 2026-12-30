@@ -1,5 +1,6 @@
 import { createVoiceChatMessages, type VoiceChatMessages } from "./i18n";
 import {
+  DEFAULT_VOICE_CHAT_SETTINGS,
   DEFAULT_VOICE_SYSTEM_PROMPT,
   type VoiceChatPreferencesStore,
 } from "./preferences-store";
@@ -8,7 +9,6 @@ import type {
   BrainMode,
   ExternalBrainTier,
   Os1Mood,
-  SttLanguageChoice,
   SttProviderChoice,
   TtsProviderChoice,
   VoiceChatSettings,
@@ -18,6 +18,7 @@ export interface VoiceChatPluginInfo {
   appId: string;
   version: string;
   changelogText: string;
+  openExternal?: (url: string) => Promise<void>;
 }
 
 export interface VoiceChatSettingsView {
@@ -136,19 +137,15 @@ export function mountVoiceChatSettingsView(
               </select>
             </label>
 
-            <label class="vc-row">
+            <div class="vc-row" data-group-sensevoice>
               <div class="vc-row-copy">
                 <div class="vc-row-title" data-i18n="settings.sttLanguage"></div>
                 <div class="vc-row-hint" data-i18n="settings.sttLanguageHint"></div>
               </div>
-              <select class="vc-select" data-stt-language data-i18n-aria-label="settings.sttLanguage" aria-label="">
-                <option value="auto" data-i18n="settings.langAuto"></option>
-                <option value="zh" data-i18n="settings.langZh"></option>
-                <option value="en" data-i18n="settings.langEn"></option>
-              </select>
-            </label>
+              <span class="vc-status-tag" data-i18n="settings.langAuto"></span>
+            </div>
 
-            <div class="vc-row">
+            <div class="vc-row" data-group-sensevoice>
               <div class="vc-row-copy">
                 <div class="vc-row-title" data-i18n="settings.localModelReuse"></div>
                 <div class="vc-row-hint" data-i18n="settings.localModelReuseHint"></div>
@@ -304,7 +301,6 @@ export function mountVoiceChatSettingsView(
   const restorePromptBtn = root.querySelector<HTMLButtonElement>("[data-restore-prompt]")!;
 
   const sttProviderSelect = root.querySelector<HTMLSelectElement>("[data-stt-provider]")!;
-  const sttLanguageSelect = root.querySelector<HTMLSelectElement>("[data-stt-language]")!;
 
   const ttsProviderSelect = root.querySelector<HTMLSelectElement>("[data-tts-provider]")!;
   const ttsVoiceInput = root.querySelector<HTMLInputElement>("[data-tts-voice]")!;
@@ -348,16 +344,29 @@ export function mountVoiceChatSettingsView(
     feedback.hidden = false;
   };
 
+  // 只向运行中的会话发布已保存的偏好。连续修改用最新草稿，并按顺序写入宿主。
+  let draft: VoiceChatSettings | undefined;
+  let pendingSave: Promise<VoiceChatSettings> | undefined;
   const persist = async (next: VoiceChatSettings, msgFn?: () => string) => {
     const ticket = ++saveTicket;
+    draft = next;
+    render(next);
+    const save = () => store.save(next);
+    pendingSave = pendingSave ? pendingSave.then(save, save) : save();
     try {
-      await store.save(next);
+      await pendingSave;
       if (!disposed && ticket === saveTicket) {
         notify(msgFn ?? (() => messages.t("settings.saved")));
       }
     } catch (cause) {
       if (!disposed && ticket === saveTicket) {
         notify(() => messages.t("settings.saveFailed", { error: String(cause) }), true);
+      }
+    } finally {
+      if (ticket === saveTicket) {
+        draft = undefined;
+        pendingSave = undefined;
+        render(store.value);
       }
     }
   };
@@ -379,7 +388,8 @@ export function mountVoiceChatSettingsView(
     }
 
     sttProviderSelect.value = s.stt.provider;
-    sttLanguageSelect.value = s.stt.language;
+    showGroup("[data-group-sensevoice]", s.stt.provider === "host-sensevoice");
+    bargeInToggle.disabled = s.stt.provider !== "host-sensevoice";
 
     ttsProviderSelect.value = s.tts.provider;
     showGroup("[data-group-tts-voice]", s.tts.provider === "system-speech");
@@ -401,56 +411,56 @@ export function mountVoiceChatSettingsView(
     });
 
     setToggleState(autoContinueToggle, s.experience.autoContinueListening);
-    setToggleState(bargeInToggle, s.experience.bargeInEnabled);
+    setToggleState(bargeInToggle, !bargeInToggle.disabled && s.experience.bargeInEnabled);
     setToggleState(subtitlesToggle, s.experience.showSubtitles);
   };
 
   // Brain handlers
   brainModeSelect.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, brain: { ...cur.brain, mode: brainModeSelect.value as BrainMode } });
   };
   agentMemorySelect.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       brain: { ...cur.brain, agentMemory: agentMemorySelect.value as AgentMemoryMode },
     });
   };
   agentToolsToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       brain: { ...cur.brain, enableAgentTools: !cur.brain.enableAgentTools },
     });
   };
   fillerToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       brain: { ...cur.brain, fillerOnToolCall: !cur.brain.fillerOnToolCall },
     });
   };
   externalTierSelect.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       brain: { ...cur.brain, externalBrainTier: externalTierSelect.value as ExternalBrainTier },
     });
   };
   disableThinkingToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       brain: { ...cur.brain, disableThinking: !cur.brain.disableThinking },
     });
   };
   systemPromptArea.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, brain: { ...cur.brain, systemPrompt: systemPromptArea.value } });
   };
   restorePromptBtn.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     systemPromptArea.value = DEFAULT_VOICE_SYSTEM_PROMPT;
     void persist(
       { ...cur, brain: { ...cur.brain, systemPrompt: DEFAULT_VOICE_SYSTEM_PROMPT } },
@@ -460,56 +470,52 @@ export function mountVoiceChatSettingsView(
 
   // STT handlers
   sttProviderSelect.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, stt: { ...cur.stt, provider: sttProviderSelect.value as SttProviderChoice } });
-  };
-  sttLanguageSelect.onchange = () => {
-    const cur = store.value;
-    void persist({ ...cur, stt: { ...cur.stt, language: sttLanguageSelect.value as SttLanguageChoice } });
   };
 
   // TTS handlers
   ttsProviderSelect.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, tts: { ...cur.tts, provider: ttsProviderSelect.value as TtsProviderChoice } });
   };
   ttsVoiceInput.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, tts: { ...cur.tts, voiceId: ttsVoiceInput.value } });
   };
   ttsSpeedSelect.onchange = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, tts: { ...cur.tts, speed: Number(ttsSpeedSelect.value) } });
   };
   clauseStreamingToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({ ...cur, tts: { ...cur.tts, clauseStreaming: !cur.tts.clauseStreaming } });
   };
 
   // Experience handlers
   root.querySelectorAll<HTMLButtonElement>("[data-mood-choice]").forEach((btn) => {
     btn.onclick = () => {
-      const cur = store.value;
+      const cur = draft ?? store.value;
       const mood = btn.dataset.moodChoice as Os1Mood;
       void persist({ ...cur, experience: { ...cur.experience, mood } });
     };
   });
   autoContinueToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       experience: { ...cur.experience, autoContinueListening: !cur.experience.autoContinueListening },
     });
   };
   bargeInToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       experience: { ...cur.experience, bargeInEnabled: !cur.experience.bargeInEnabled },
     });
   };
   subtitlesToggle.onclick = () => {
-    const cur = store.value;
+    const cur = draft ?? store.value;
     void persist({
       ...cur,
       experience: { ...cur.experience, showSubtitles: !cur.experience.showSubtitles },
@@ -517,13 +523,12 @@ export function mountVoiceChatSettingsView(
   };
 
   resetAllBtn.onclick = () => {
-    void store.reset().then(() => {
-      if (!disposed) notify(() => messages.t("settings.resetDone"));
-    });
+    void persist(DEFAULT_VOICE_CHAT_SETTINGS, () => messages.t("settings.resetDone"));
   };
 
   // Bottom Version & About compliance
   const pluginName = () => messages.t("metadata.name");
+  const aboutUrl = info ? `https://open.reai.com/apps/${encodeURIComponent(info.appId)}` : "";
   const renderInfo = () => {
     if (!info) return;
     footer.hidden = false;
@@ -563,7 +568,7 @@ export function mountVoiceChatSettingsView(
       [messages.t("footer.aboutPlugin"), pluginName()],
       [messages.t("footer.aboutVersion"), info.version],
       [messages.t("footer.aboutAppId"), info.appId],
-      [messages.t("footer.aboutUrl"), `https://open.reai.com/apps/${encodeURIComponent(info.appId)}`],
+      [messages.t("footer.aboutUrl"), aboutUrl],
     ]) {
       const dt = root.ownerDocument.createElement("dt");
       dt.textContent = term;
@@ -581,7 +586,20 @@ export function mountVoiceChatSettingsView(
   };
 
   versionButton.onclick = () => toggleInfo("changelog");
-  aboutButton.onclick = () => toggleInfo("about");
+  aboutButton.onclick = async () => {
+    if (!info) return;
+    if (info.openExternal) {
+      try {
+        await info.openExternal(aboutUrl);
+        return;
+      } catch {
+        if (disposed) return;
+      }
+    }
+    infoKind = "about";
+    renderInfo();
+    infoCard.scrollIntoView?.({ block: "nearest" });
+  };
   infoClose.onclick = () => {
     const opener = infoKind === "about" ? aboutButton : versionButton;
     infoKind = null;
@@ -589,10 +607,10 @@ export function mountVoiceChatSettingsView(
     opener.focus();
   };
 
-  const stopPrefs = store.subscribe(render);
+  const stopPrefs = store.subscribe((settings) => render(draft ?? settings));
   const stopLocale = messages.subscribe(() => {
     messages.update(root);
-    render(store.value);
+    render(draft ?? store.value);
     renderInfo();
     if (feedbackTextFn) feedback.textContent = feedbackTextFn();
   });

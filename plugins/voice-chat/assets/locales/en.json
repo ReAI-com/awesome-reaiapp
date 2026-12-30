@@ -38,6 +38,7 @@
     "sttModelNeeded": "Local SenseVoice model is not ready yet. Please download it in Voice Input settings first.",
     "openPermissions": "Open Permissions",
     "openResources": "Authorize Runtime",
+    "ttsPlaybackFailed": "Audio playback failed. Check system speech or switch voice providers and try again.",
     "errorRetry": "Connection paused · Tap the circle to retry",
     "sessionResetToast": "Started a fresh conversation"
   },
@@ -75,11 +76,9 @@
     "sttProviderHint": "Continuous hands-free VAD + pause detection powered by the local SenseVoice model",
     "sttHostClips": "Hands-Free Continuous · Local SenseVoice (Default)",
     "sttVoicePlugin": "Reuse Voice Input Service Request",
-    "sttLanguage": "Recognition Language",
+    "sttLanguage": "Recognition language",
     "sttLanguageHint": "SenseVoice natively handles mixed Chinese and English speech",
     "langAuto": "Auto (Chinese + English)",
-    "langZh": "Chinese Preferred",
-    "langEn": "English",
     "localModelReuse": "Hands-Free Local Model & Microphone",
     "localModelReuseHint": "Shares the Host audio timeline (with automatic USB keyboard mic & system mic recovery) and local SenseVoice-Int8 model—just speak naturally and pause.",
     "localModelBadge": "Hands-Free · Local First",
@@ -106,8 +105,8 @@
     "moodHost": "Follow App Theme",
     "autoContinue": "Auto-Continue Listening",
     "autoContinueHint": "Automatically return to continuous listening after AI finishes speaking",
-    "bargeIn": "Voice or Tap Barge-in",
-    "bargeInHint": "Speak aloud or tap the circle while AI is speaking to interrupt playback and listen right away",
+    "bargeIn": "Voice interruption",
+    "bargeInHint": "SenseVoice can listen for interruptions during playback. Tap the circle to interrupt with any provider.",
     "subtitles": "Single-Line Ephemeral Subtitle",
     "subtitlesHint": "Gently displays the current spoken turn; turn off for pure audio-only immersion",
     "resetSection": "Reset",
@@ -129,6 +128,6 @@
     "aboutVersion": "Installed version",
     "aboutAppId": "App ID",
     "aboutUrl": "Open platform page",
-    "aboutHint": "Open the URL above in a browser to view full listing details and release history."
+    "aboutHint": "Could not open your browser. Select About again or copy the address above."
   }
 }

@@ -28,4 +28,4 @@ bun run test:contract
 bun run pack:local
 ```
 
-本地侧载包输出为 `voice-chat-0.2.2-dev.reaiapp`，可在 ReAI Board 开启「开发者模式」后从本地导入验证。
+本地侧载包输出为 `voice-chat-0.2.3-dev.reaiapp`，可在 ReAI Board 开启「开发者模式」后从本地导入验证。

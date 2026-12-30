@@ -110,62 +110,63 @@ export class ExternalBrainPort implements BrainPort {
 
     const invocationId = `vc-ai-${crypto.randomUUID()}`;
     let streamedText = "";
-    let settled = false;
-
-    const streamDone = new Promise<string>((resolve, reject) => {
-      const stop = this.bus.onCloud((event) => {
-        if (event.invocationId !== invocationId) return;
+    // 订阅先于受理回执。流事件、同步结果、取消和调用失败只结算一个 Promise。
+    let unsubscribe: (() => void) | undefined;
+    let onAbort: (() => void) | undefined;
+    const rawReply = await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const finish = (text: string) => {
+        if (settled) return;
+        settled = true;
+        resolve(text);
+      };
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
+      unsubscribe = this.bus.onCloud((event) => {
+        if (settled || event.invocationId !== invocationId) return;
         if (event.type === "ai.stream.delta") {
           streamedText += event.text;
           callbacks.onDelta?.(event.text);
         } else if (event.type === "ai.stream.done") {
-          settled = true;
-          stop();
-          resolve(event.text || streamedText);
+          finish(event.text);
         } else if (event.type === "ai.stream.error") {
-          settled = true;
-          stop();
-          reject(
-            Object.assign(new Error(event.message || event.code), {
-              code: event.code || "AI_STREAM_ERROR",
-            }),
-          );
+          fail(Object.assign(new Error(event.message || event.code), {
+            code: event.code || "AI_STREAM_ERROR",
+          }));
         }
       });
 
-      const onAbort = () => {
+      onAbort = () => {
         if (settled) return;
-        settled = true;
-        stop();
+        fail(Object.assign(new Error("Generation aborted"), { code: "AI_CANCELLED" }));
         void this.ctx.aiApi.cancel(invocationId).catch(() => undefined);
-        reject(Object.assign(new Error("Generation aborted"), { code: "AI_CANCELLED" }));
       };
-      if (signal.aborted) {
-        onAbort();
-        return;
-      }
       signal.addEventListener("abort", onAbort, { once: true });
+      void this.ctx.aiApi.generateText({
+        invocationId,
+        model: modelId,
+        messages,
+        stream: true,
+        temperature: 0.7,
+        maxOutputTokens: settings.disableThinking ? 260 : 340,
+      }).then((response) => {
+        if (!response.stream) finish(response.text);
+      }, fail);
+    }).finally(() => {
+      unsubscribe?.();
+      if (onAbort) signal.removeEventListener("abort", onAbort);
     });
 
-    const response = await this.ctx.aiApi.generateText({
-      invocationId,
-      model: modelId,
-      messages,
-      stream: true,
-      temperature: 0.7,
-      maxOutputTokens: settings.disableThinking ? 260 : 340,
-    });
-
-    let rawReply = "";
-    if (!response.stream) {
-      settled = true;
-      rawReply = response.text;
-      if (rawReply) callbacks.onDelta?.(rawReply);
-    } else {
-      rawReply = await streamDone;
+    if (signal.aborted) {
+      throw Object.assign(new Error("Turn cancelled"), { code: "AI_CANCELLED" });
     }
-
-    const finalSpoken = sanitizeForSpeech(rawReply) || rawReply.trim();
+    if (rawReply.startsWith(streamedText) && rawReply.length > streamedText.length) {
+      callbacks.onDelta?.(rawReply.slice(streamedText.length));
+    }
+    const finalSpoken = sanitizeForSpeech(rawReply);
     if (settings.agentMemory === "session" && finalSpoken) {
       this.history.push(
         { role: "user", content: userText },
@@ -204,7 +205,7 @@ export class AgentServiceBrainPort implements BrainPort {
     return ready.find((b) => b.backend === "pi") ?? ready[0] ?? null;
   }
 
-  private async ensureSession(settings: BrainSettings): Promise<string> {
+  private async ensureSession(settings: BrainSettings, signal: AbortSignal): Promise<string> {
     const effectivePrompt = buildEffectiveSystemPrompt(settings);
     const configKey = JSON.stringify({
       memory: settings.agentMemory,
@@ -239,7 +240,14 @@ export class AgentServiceBrainPort implements BrainPort {
       mode: "chat",
       output: { format: "text" },
     };
+    if (signal.aborted) {
+      throw Object.assign(new Error("Agent turn aborted"), { code: "AGENT_CANCELLED" });
+    }
     const created = await this.ctx.agent.createSession(config);
+    if (signal.aborted) {
+      await this.ctx.agent.deleteSession({ sessionId: created.sessionId }).catch(() => undefined);
+      throw Object.assign(new Error("Agent turn aborted"), { code: "AGENT_CANCELLED" });
+    }
     this.sessionId = created.sessionId;
     this.sessionConfigKey = configKey;
     return created.sessionId;
@@ -251,7 +259,7 @@ export class AgentServiceBrainPort implements BrainPort {
     signal: AbortSignal,
   ): Promise<{ text: string; channelLabel?: string }> {
     const settings = this.getSettings();
-    const sessionId = await this.ensureSession(settings);
+    const sessionId = await this.ensureSession(settings, signal);
     if (signal.aborted) {
       throw Object.assign(new Error("Agent turn aborted"), { code: "AGENT_CANCELLED" });
     }
@@ -274,7 +282,7 @@ export class AgentServiceBrainPort implements BrainPort {
     let toolReported = false;
 
     const consumeEvent = (ev: RawTurnEvent) => {
-      if (!turnRef || ev.sessionId !== turnRef.sessionId) return;
+      if (signal.aborted || !turnRef || ev.sessionId !== turnRef.sessionId) return;
       if (ev.turnId && ev.turnId !== turnRef.turnId) return;
       if (typeof ev.sequence === "number") {
         if (ev.sequence <= highestSeq) return;
@@ -336,23 +344,34 @@ export class AgentServiceBrainPort implements BrainPort {
     }
 
     const activeTurnRef = { sessionId: accepted.sessionId, turnId: accepted.turnId };
+    let signalCancellation!: () => void;
+    const cancelled = new Promise<null>((resolve) => {
+      signalCancellation = () => resolve(null);
+    });
+    const onAbort = () => {
+      signalCancellation();
+      void this.ctx.agent.cancel(activeTurnRef).catch(() => undefined);
+    };
+    if (signal.aborted) {
+      stopLive();
+      onAbort();
+      throw Object.assign(new Error("Agent turn aborted"), { code: "AGENT_CANCELLED" });
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
     turnRef = activeTurnRef;
     for (const buffered of earlyEvents) {
       consumeEvent(buffered);
     }
     earlyEvents.length = 0;
 
-    const onAbort = () => {
-      void this.ctx.agent.cancel(activeTurnRef).catch(() => undefined);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-
     // 轮询事件日志补偿，确保即使实时通知在受理前发出也能拿到流式文本增量
     let polling = true;
+    let closed = false;
     const pollLoop = (async () => {
       while (polling && !signal.aborted) {
         try {
           const page = await this.ctx.agent.events({ ...activeTurnRef, afterSequence: highestSeq });
+          if (closed || signal.aborted) break;
           for (const item of page.events) {
             consumeEvent(item);
           }
@@ -367,11 +386,12 @@ export class AgentServiceBrainPort implements BrainPort {
     })();
 
     try {
-      const result = await this.ctx.agent.waitForTurn(activeTurnRef);
+      // Host 可能仍在等工具或取消回执，用户打断后不应继续等待这些请求。
+      const result = await Promise.race([this.ctx.agent.waitForTurn(activeTurnRef), cancelled]);
       polling = false;
-      await pollLoop.catch(() => undefined);
+      await Promise.race([pollLoop, cancelled]);
 
-      if (result.status === "cancelled" || signal.aborted) {
+      if (!result || result.status === "cancelled" || signal.aborted) {
         throw Object.assign(new Error("Agent turn cancelled"), { code: "AGENT_CANCELLED" });
       }
       if (result.status === "failed") {
@@ -402,9 +422,10 @@ export class AgentServiceBrainPort implements BrainPort {
         if (remainder) callbacks.onDelta?.(remainder);
       }
 
-      const finalSpoken = sanitizeForSpeech(contentText) || contentText;
+      const finalSpoken = sanitizeForSpeech(contentText);
       return { text: finalSpoken, channelLabel: "Agent" };
     } finally {
+      closed = true;
       polling = false;
       callbacks.onWaitingUser?.(null);
       stopLive();
@@ -425,28 +446,12 @@ export class AgentServiceBrainPort implements BrainPort {
 const FALLBACK_TO_EXTERNAL_CODES = new Set([
   "AGENT_RUNTIME_DOWNLOAD_REQUIRED",
   "AGENT_BACKEND_UNAVAILABLE",
-  "AGENT_SESSION_NOT_GRANTED",
-  "AGENT_SESSION_DISABLED",
-  "AGENT_SESSION_PERMISSION_REQUIRED",
-  "AGENT_SESSION_PERMISSION_DENIED",
   "AGENT_RUNTIME_BINDING_REQUIRED",
   "AGENT_RUNTIME_BINDING_MISMATCH",
   "AGENT_RUNTIME_PACKAGE_UNTRUSTED",
   "AGENT_RUNTIME_TARGET_UNSUPPORTED",
   "HOST_CAPABILITY_NOT_AVAILABLE",
 ]);
-
-function shouldFallbackToExternalBrain(code: string): boolean {
-  if (FALLBACK_TO_EXTERNAL_CODES.has(code)) return true;
-  if (
-    code.startsWith("LOCAL_AGENT_") &&
-    code !== "LOCAL_AGENT_CANCELLED" &&
-    code !== "LOCAL_AGENT_NOT_LOGGED_IN"
-  ) {
-    return true;
-  }
-  return false;
-}
 
 /**
  * 统一大脑路由器：
@@ -480,11 +485,27 @@ export class SmartBrainRouter implements BrainPort {
     if (mode === "external-brain") {
       return this.externalPort.runTurn(userText, callbacks, signal);
     }
+    // 仅运行组件不可用时兜底。明确的拒绝授权、已经开始输出或调用工具的回合不能自动重发。
+    let started = false;
+    const track: BrainTurnCallbacks = {
+      onDelta(delta) {
+        started = true;
+        callbacks.onDelta?.(delta);
+      },
+      onToolStarted(name) {
+        started = true;
+        callbacks.onToolStarted?.(name);
+      },
+      onWaitingUser(label) {
+        if (label !== null) started = true;
+        callbacks.onWaitingUser?.(label);
+      },
+    };
     try {
-      return await this.agentPort.runTurn(userText, callbacks, signal);
+      return await this.agentPort.runTurn(userText, track, signal);
     } catch (error) {
       const code = extractErrorCode(error);
-      if (!signal.aborted && shouldFallbackToExternalBrain(code)) {
+      if (!started && !signal.aborted && FALLBACK_TO_EXTERNAL_CODES.has(code)) {
         await this.agentPort.resetSession().catch(() => undefined);
         return await this.externalPort.runTurn(userText, callbacks, signal);
       }

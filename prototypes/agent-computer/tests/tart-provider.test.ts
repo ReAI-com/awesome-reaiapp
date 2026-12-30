@@ -91,6 +91,20 @@ describe("TartProvider", () => {
     expect(state.vms["agent-1"]).toBe(false);
   });
 
+  test("启动、关机、再启动连续入队：关机后的请求必须等待新一轮启动", async () => {
+    const state = { vms: {} as Record<string, boolean> };
+    const tart = fakeTart(state);
+    const provider = new TartProvider({ name: "agent-1", baseImage: "base", stateDir: dir, shares, run: tart.run, launch: tart.launch });
+    const first = provider.start();
+    const stop = provider.stop();
+    const restart = provider.start();
+    const concurrent = provider.start();
+    await Promise.all([first, stop, restart, concurrent]);
+    expect(tart.launches).toHaveLength(2);
+    expect(state.vms["agent-1"]).toBe(true);
+    expect(tart.calls.filter(([cmd]) => cmd === "stop")).toHaveLength(1);
+  });
+
   test("首次启动：克隆、登记所有权、按启动合同后台运行", async () => {
     const tart = fakeTart({ vms: {} });
     const provider = new TartProvider({ name: "agent-1", baseImage: "base", stateDir: dir, shares, run: tart.run, launch: tart.launch, sleep: async () => undefined });
@@ -121,6 +135,19 @@ describe("TartProvider", () => {
     await expect(provider.start()).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(provider.stop()).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(tart.launches).toHaveLength(0);
+  });
+
+  test("客体辅助通道只查询已登记虚拟机的地址", async () => {
+    let calls = 0;
+    const provider = new TartProvider({
+      name: "agent-1", baseImage: "base", stateDir: dir, shares,
+      run: async () => { calls++; return { code: 0, stdout: "192.0.2.1", stderr: "" }; },
+    });
+    await expect(provider.ip()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(calls).toBe(0);
+    await provider.writeOwnership();
+    expect(await provider.ip()).toBe("192.0.2.1");
+    expect(calls).toBe(1);
   });
 
   test("槽位已满：不启动", async () => {

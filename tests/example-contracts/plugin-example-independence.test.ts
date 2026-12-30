@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { discoverExamples, exampleFile, exampleJson, exampleRoot } from "./support/paths";
+import { discoverExamples, exampleFile, exampleJson, exampleManifest, exampleRoot } from "./support/paths";
 
 const required = ["todo-app", "titlebar-actions-app", "skins/codex", "skins/claude"];
 
@@ -30,6 +30,15 @@ describe("插件样例独立于 Driver", () => {
       for (const script of ["test", "typecheck", "validate", "build", "test:contract", "pack"]) {
         expect(pkg.scripts?.[script], `${slug} ${script}`).toBeString();
       }
+    }
+  });
+
+  test("每个样例的 Manifest、package 和打包文件名版本一致", () => {
+    for (const slug of examples) {
+      const { version } = exampleManifest<{ version: string }>(slug);
+      const pkg = exampleJson<{ version: string; scripts: { pack: string } }>(slug, "package.json");
+      expect(pkg.version, slug).toBe(version);
+      expect(pkg.scripts.pack.trim().endsWith(`-${version}.reaiapp`), slug).toBeTrue();
     }
   });
 

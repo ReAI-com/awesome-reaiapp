@@ -1,6 +1,6 @@
 {
   "name": "reai-project-data-example",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,7 +12,7 @@
     "validate": "reai-app-i18n validate .",
     "build": "reai-app-i18n build .",
     "test:contract": "reai-app contract-test . --host-api 1.25",
-    "pack": "reai-app-i18n pack . --out project-data-example-1.0.0.reaiapp",
+    "pack": "reai-app-i18n pack . --out project-data-example-1.0.1.reaiapp",
     "preview": "bun src/preview-server.ts"
   },
   "devDependencies": {

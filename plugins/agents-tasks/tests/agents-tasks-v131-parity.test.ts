@@ -485,3 +485,24 @@ describe("任务详情坞「在 IM 里看上下文」（B6-26）", () => {
   });
 
 });
+
+test("切换任务和 IM 可用性刷新不丢草稿，进行中的两次补充按发送顺序出现", async () => {
+  const { root, view } = await mountTasks();
+  const composer = () => root.querySelector<HTMLInputElement>(".agent-composer-input")!;
+  click(root, '[data-task-title="写这版发布说明"]');
+  composer().value = "补充一";
+  composer().dispatchEvent(new Event("input"));
+  click(root, '[data-task-title="修复 Windows 拨杆注入"]');
+  expect(composer().value).toBe("");
+  click(root, '[data-task-title="写这版发布说明"]');
+  view.setAgentsIm({ available: true, open() {} });
+  expect(composer().value).toBe("补充一");
+  composer().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(composer().value).toBe("");
+  composer().value = "补充二";
+  composer().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  const content = root.querySelector(".task-conversation-pane")!.textContent!;
+  expect(content).toContain("补充一");
+  expect(content.indexOf("补充二")).toBeGreaterThan(content.indexOf("补充一"));
+  view.dispose();
+});

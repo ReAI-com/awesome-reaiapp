@@ -58,8 +58,7 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ""): string[] {
   return keys.sort();
 }
 
-test("中英文语言包键树与占位符完全对齐，Manifest 与 package.json 版本一致 (0.2.2)", () => {
-  expect(pkg.version).toBe("0.2.2");
+test("中英文语言包键树与占位符完全对齐，Manifest 与 package.json 版本一致", () => {
   expect(pkg.version).toBe(manifest.version);
   expect(flattenKeys(zhLocale)).toEqual(flattenKeys(enLocale));
   expect(CHANGELOG_TEXT).toBe(readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8"));
@@ -148,7 +147,7 @@ test("OS1 主界面默认启用暖珊瑚橙底白环与统一 Agent 标识，进
   stage.dispose();
 });
 
-test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工具开关，且底部版本 0.2.2 与关于插件严格符合规范", async () => {
+test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工具开关，且底部版本与关于插件入口均可用", async () => {
   const root = document.createElement("div");
   document.body.append(root);
 
@@ -161,7 +160,12 @@ test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工�
   });
   const locale = createTestLocale("zh");
   const messages = createVoiceChatMessages(locale.client);
+  const opened: string[] = [];
   const view = mountVoiceChatSettingsView(root, store, messages, {
+    openExternal: async (url) => {
+      opened.push(url);
+      throw new Error("offline");
+    },
     appId: manifest.appId,
     version: manifest.version,
     changelogText: CHANGELOG_TEXT,
@@ -173,13 +177,13 @@ test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工�
   const toolsToggle = root.querySelector<HTMLButtonElement>("[data-agent-tools-toggle]")!;
   expect(toolsToggle.getAttribute("aria-checked")).toBe("true");
   toolsToggle.click();
-  await Promise.resolve();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(store.value.brain.enableAgentTools).toBe(false);
 
   const brainSelect = root.querySelector<HTMLSelectElement>("[data-brain-mode]")!;
   brainSelect.value = "external-brain";
   brainSelect.dispatchEvent(new Event("change"));
-  await Promise.resolve();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(store.value.brain.mode).toBe("external-brain");
   expect(externalRows.every((el) => !el.hidden)).toBe(true);
 
@@ -191,7 +195,7 @@ test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工�
 
   ttsSelect.value = "wainao-tts";
   ttsSelect.dispatchEvent(new Event("change"));
-  await Promise.resolve();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(store.value.tts.provider).toBe("wainao-tts");
   expect(cloudRow.hidden).toBe(false);
   expect(voiceRow.hidden).toBe(true);
@@ -201,7 +205,7 @@ test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工�
 
   ttsSelect.value = "local-tts";
   ttsSelect.dispatchEvent(new Event("change"));
-  await Promise.resolve();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(store.value.tts.provider).toBe("local-tts");
   expect(cloudRow.hidden).toBe(true);
   expect(voiceRow.hidden).toBe(true);
@@ -212,9 +216,11 @@ test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工�
   expect(footerBtns[1]!.getAttribute("aria-label")).toBe("关于 语音对话");
 
   footerBtns[0]!.click();
-  expect(root.querySelector(".vc-changelog-pre")?.textContent).toContain("## 0.2.2");
+  expect(root.querySelector(".vc-changelog-pre")?.textContent).toContain(`## ${manifest.version}`);
 
   footerBtns[1]!.click();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(opened).toEqual(["https://open.reai.com/apps/com.reai.voice-chat"]);
   expect(root.querySelector(".vc-about-dl")?.textContent).toContain(
     "https://open.reai.com/apps/com.reai.voice-chat",
   );
@@ -223,5 +229,40 @@ test("设置页支持四层解耦真实通道切换、Seed TTS 3.0 与联网工�
   expect(footerBtns[0]!.textContent).toBe(`Version ${manifest.version}`);
   expect(root.querySelector("[data-info-title]")?.textContent).toBe("About Voice Chat");
 
+  view.dispose();
+});
+
+test("连续修改不同设置时排队保存，失败后恢复到最后一次已保存状态", async () => {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const writes: unknown[] = [];
+  let completeFirst!: () => void;
+  let fail = false;
+  const store = new VoiceChatPreferencesStore({
+    async get() { return undefined; },
+    async set(_, value) {
+      if (fail) throw new Error("storage error");
+      writes.push(value);
+      if (writes.length === 1) await new Promise<void>((resolve) => { completeFirst = resolve; });
+    },
+  });
+  const view = mountVoiceChatSettingsView(root, store, createVoiceChatMessages());
+  const tools = root.querySelector<HTMLButtonElement>("[data-agent-tools-toggle]")!;
+  const subtitles = root.querySelector<HTMLButtonElement>("[data-subtitles]")!;
+  tools.click();
+  subtitles.click();
+  expect(writes).toHaveLength(1);
+  expect(store.value.brain.enableAgentTools).toBe(true);
+  completeFirst();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(writes).toHaveLength(2);
+  expect(store.value.experience.showSubtitles).toBe(false);
+  expect(store.value.brain.enableAgentTools).toBe(false);
+  fail = true;
+  root.querySelector<HTMLButtonElement>("[data-reset-all]")!.click();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(tools.getAttribute("aria-checked")).toBe("false");
+  expect(subtitles.getAttribute("aria-checked")).toBe("false");
+  expect(root.querySelector("[data-feedback]")?.textContent).toContain("storage error");
   view.dispose();
 });

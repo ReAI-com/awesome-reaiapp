@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.agents-tasks",
-  "version": "1.0.1-dev.1",
+  "version": "1.0.1-dev.2",
   "publisherId": "reai",
   "name": "Agents · 任务",
   "description": "像用 Claude Code 那样：开一件事，做完归档（静态演示界面）",

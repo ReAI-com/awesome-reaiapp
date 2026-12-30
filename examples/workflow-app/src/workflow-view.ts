@@ -42,7 +42,7 @@ export function mountWorkflowView(root: HTMLElement, client: RunClient, locale?:
   let status: RunStatus | "idle" = "idle";
   let notice: "idle" | "busy" | "created" | "read" | "resumed" | "cancelling" | "cancelled" | "terminal" | "uncertain" | "failed" = "idle";
   let errorCode = "";
-  // A resume/cancel whose outcome is unknown may already have been accepted: block another resume until a successful read confirms the run state.
+  // A pending cancellation or unknown write requires a fresh read before either mutation.
   let mutationUnconfirmed = false;
   const requestId = crypto.randomUUID();
   let creation: { documentId: string; inputs: Record<string, unknown> } | undefined;
@@ -55,13 +55,16 @@ export function mountWorkflowView(root: HTMLElement, client: RunClient, locale?:
     identity.textContent = `${messages.t("request")}: ${requestId}${runId ? `\nRun: ${runId} · ${messages.t(status)}` : ""}`;
     start.disabled = !configured || !!controller || !!runId;
     documentId.disabled = inputs.disabled = !!creation || !!controller || !configured;
-    refresh.disabled = cancel.disabled = !configured || !!controller || !runId;
+    refresh.disabled = !configured || !!controller || !runId;
+    cancel.disabled = refresh.disabled || mutationUnconfirmed;
     resume.disabled = !configured || !!controller || !runId || mutationUnconfirmed || !["success", "interrupted"].includes(status);
     askKey.disabled = answer.disabled = !!controller || !configured;
     root.setAttribute("aria-busy", String(!!controller));
   };
   async function act(action: "start" | "refresh" | "resume" | "cancel") {
     if (disposed || controller || !configured) return;
+    if ((action === "resume" || action === "cancel") && mutationUnconfirmed) return;
+    const retryingCreate = action === "start" && !!creation;
     const abort = new AbortController(); controller = abort; notice = "busy"; errorCode = ""; render();
     try {
       if (action === "start") {
@@ -84,13 +87,14 @@ export function mountWorkflowView(root: HTMLElement, client: RunClient, locale?:
         const response = await client.cancel(runId, abort.signal);
         if (disposed) return;
         notice = response.status === "cancelling" ? "cancelling" : response.status === "cancelled" ? "cancelled" : "terminal";
-        if (response.status !== "cancelling") status = response.status as RunStatus;
+        if (response.status === "cancelling") mutationUnconfirmed = true;
+        else status = response.status as RunStatus;
       }
     } catch (error) {
       if (disposed) return;
       errorCode = error instanceof WorkflowError ? error.code : "WORKFLOW_INPUT_INVALID";
-      notice = error instanceof WorkflowError && error.uncertain ? "uncertain" : "failed";
-      // A deterministic rejected create has no accepted run: inputs can be corrected with the same request key.
+      // A rejected retry says nothing about acceptance of the first attempt.
+      notice = retryingCreate || (error instanceof WorkflowError && error.uncertain) ? "uncertain" : "failed";
       if (action === "start" && notice === "failed") creation = undefined;
       if ((action === "resume" || action === "cancel") && notice === "uncertain") mutationUnconfirmed = true;
     } finally { if (!disposed) { controller = undefined; render(); } }

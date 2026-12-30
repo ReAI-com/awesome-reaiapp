@@ -1,3 +1,4 @@
+import { mountSettings } from "./settings";
 /**
  * ni.chat —— 人类使用的 ni-chat IM 客户端入口。
  *
@@ -17,6 +18,7 @@ import "./agents-im.css";
 export default defineApp({
   async activate(ctx) {
     ctx.surfaces.register("main", async (surface) => {
+      let stopSettings: (() => void) | undefined;
       let view: AgentsImView | undefined;
       // 「发给 agent」跨 App intent（A3-24）：Voice 的现场记录以附件形态落进
       // 输入侧。先挂好视图再注册——冷启动窗口里 SDK 的 pendingIntent 会补发
@@ -40,13 +42,15 @@ export default defineApp({
         view = await mountAgentsImView(surface.root);
         applyIntent(surface.initialIntent);
         surface.onIntent(applyIntent);
+        stopSettings = mountSettings(surface.root, ctx);
         surface.ready();
       } catch (cause) {
+        stopSettings?.();
         view?.dispose();
         surface.fail(new Error("ni.chat 界面无法启动", { cause }));
         return;
       }
-      return () => view?.dispose();
+      return () => { stopSettings?.(); view?.dispose(); };
     });
   },
   async deactivate() {},

@@ -71,6 +71,7 @@ export function mountTasksView(root: HTMLElement, options: { agents?: AgentOrGro
   let overlayReturnFocus: HTMLElement | null = null;
   let disposed = false;
   let composerDispose = () => {};
+  const drafts = new Map<StreamAnchor, string>();
   const collapsedDirectories = new Set<string>();
   const projectDirectories = [...new Set(tasks.map((task) => task.anchor.dir).filter((directory): directory is string => Boolean(directory)))];
 
@@ -245,7 +246,7 @@ export function mountTasksView(root: HTMLElement, options: { agents?: AgentOrGro
     directories.forEach((directory) => list.appendChild(projectSection(directory)));
     /* B6-16（稿 10152）：全局兜底——有查询且一个任务都没命中时，在列表尾部
        追加一行「没有匹配的任务。」（项目都还在，各自空着）。 */
-    if (query.trim() && tasks.every((task) => !taskMatches(task))) {
+    if (query.trim() && directories.every((directory) => tasksForDirectory(directory).length === 0)) {
       const none = element("div", "task-list-empty");
       none.textContent = "没有匹配的任务。";
       list.appendChild(none);
@@ -342,12 +343,20 @@ export function mountTasksView(root: HTMLElement, options: { agents?: AgentOrGro
       onPromptAnswer: pending ? (answer) => answerPrompt(pending, answer) : undefined,
       onSend: (text) => {
         const anchorIndex = task.conversation.indexOf(task.anchor);
-        const insertAt = task.anchor.st === "done" ? anchorIndex : anchorIndex + 1;
+        if (anchorIndex < 0) return;
+        drafts.delete(task.anchor);
+        // 进行中的任务从锚点开始，已完成的任务以锚点结尾。
+        const insertAt = task.anchor.st === "done" ? anchorIndex : anchorIndex + items.length;
         task.conversation.splice(insertAt, 0, { k: "msg", me: 1, text, ts: "刚刚" });
         tasks = deriveTasks(agents);
         renderList();
         renderConversation();
       },
+    });
+    composer.input.value = drafts.get(task.anchor) ?? "";
+    composer.input.addEventListener("input", () => {
+      if (composer.input.value) drafts.set(task.anchor, composer.input.value);
+      else drafts.delete(task.anchor);
     });
     composerDispose = composer.dispose;
     stream.scrollToLatest();
@@ -574,8 +583,10 @@ export function mountTasksView(root: HTMLElement, options: { agents?: AgentOrGro
 
   return {
     setAgentsIm(next) {
+      if (disposed) return;
+      const changed = Boolean(agentsIm?.available) !== Boolean(next?.available);
       agentsIm = next;
-      renderConversation();
+      if (changed) renderConversation();
     },
     applyIntent(intent) {
       if (intent.type === "add-project") {

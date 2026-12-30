@@ -58,8 +58,9 @@ export function createRunClient(http: AppHttpClient) {
     async cancel(runId: string, signal?: AbortSignal): Promise<{ ok: true; status: string }> {
       if (!identifier(runId)) invalidInput();
       const data = await request(`/${runId}/cancel`, "POST", { reason: "workflow-example-user-cancel" }, signal);
-      if (data.ok !== true || !["cancelling", "cancelled", "success", "error"].includes(String(data.status))) invalidResponse(true);
-      return { ok: true, status: String(data.status) };
+      const status = data.status;
+      if (data.ok !== true || typeof status !== "string" || !["cancelling", "cancelled", "success", "error"].includes(status)) return invalidResponse(true);
+      return { ok: true, status };
     },
   };
 }

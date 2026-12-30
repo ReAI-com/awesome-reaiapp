@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.example.project-data",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisherId": "example",
   "name": "项目数据示例",
   "description": "以本插件的 OAuth 连接读写既有 Project 的业务记录",

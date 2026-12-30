@@ -126,6 +126,13 @@ describe("方法", () => {
     expect((await call(deps.agentToken, "computer.reboot")).status).toBe(404);
   });
 
+  test("只有已登记的 RPC 方法可以调用", async () => {
+    for (const method of ["constructor", "toString", "__proto__"]) {
+      const { status, body } = await call(deps.agentToken, method);
+      expect([status, body.error?.code]).toEqual([404, "NOT_FOUND"]);
+    }
+  });
+
   test("显示器列表", async () => {
     expect((await call(deps.agentToken, "computer.displays.list")).body.result).toEqual([
       { id: "main", width: 100, height: 80, originX: 0, originY: 0, primary: true },

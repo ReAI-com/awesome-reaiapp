@@ -182,6 +182,7 @@ export default defineApp({
           appId: manifest.appId,
           version: manifest.version,
           changelogText: CHANGELOG_TEXT,
+          openExternal: ctx.surfaces.openExternal?.bind(ctx.surfaces),
         });
 
         if (generation !== mountGeneration) {

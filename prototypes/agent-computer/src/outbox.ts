@@ -41,7 +41,7 @@ export class Outbox {
   private readonly maxFiles: number;
   /** 用户拒绝过的「候选 + 内容摘要」，列表里不再出现；内容变了会作为新候选重新出现。 */
   private readonly rejected = new Set<string>();
-  /** 摘要缓存：文件身份与修改时间不变就不重复读取；批准时仍会重新校验内容。 */
+  /** 摘要缓存：文件身份、修改时间和状态变更时间都不变才复用；批准时仍会重新校验内容。 */
   private readonly hashCache = new Map<string, { key: string; sha256: string }>();
   private readonly maxHashBytes: number;
 
@@ -75,7 +75,7 @@ export class Outbox {
         const rel = relative(root, full);
         const id = candidateId(rel);
         seen.add(id);
-        const cacheKey = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`;
+        const cacheKey = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
         let sha256 = this.hashCache.get(id)?.key === cacheKey ? this.hashCache.get(id)!.sha256 : null;
         if (!sha256) {
           // 按实际读取的字节扣预算：客体在检查后把文件变大也读不出预算之外的字节。
