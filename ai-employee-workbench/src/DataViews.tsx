@@ -265,9 +265,14 @@ export function FilesView() {
     setUploading(true);
     setProgress(0);
     try {
-      await uploadFiles(`${base}/uploads`, files, setProgress);
-      await refresh();
-      notify(`已保存 ${files.length} 份资料${state.workspace.autoClean ? '，将自动识别规范并清洗入库' : ''}`);
+      const { count, autoQueued } = await uploadFiles(`${base}/uploads`, files, setProgress);
+      const saved = `已保存 ${count} 份资料`;
+      try {
+        await refresh();
+        notify(autoQueued ? `${saved}，工作区新增 ${autoQueued} 个自动清洗任务` : saved);
+      } catch (error) {
+        notify(`${saved}，但列表刷新失败，请稍后查看。${(error as Error).message}`, true);
+      }
     } catch (error) {
       notify((error as Error).message, true);
     } finally {

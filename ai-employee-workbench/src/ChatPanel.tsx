@@ -19,7 +19,7 @@ export function ChatPanel({
   onClose,
 }: {
   draft: string;
-  setDraft: (value: string) => void;
+  setDraft: (value: string, expected?: string) => void;
   onClose: () => void;
 }) {
   const { state, mutate, notify, navigate, canAdmin } = useWorkbench();
@@ -41,7 +41,7 @@ export function ChatPanel({
     setError("");
     try {
       await mutate("/chat", { message });
-      setDraft("");
+      setDraft("", draft);
     } catch (err) {
       setError((err as Error).message);
     } finally {

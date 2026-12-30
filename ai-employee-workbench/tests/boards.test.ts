@@ -119,3 +119,15 @@ test('real Pi board update is version-bound: a late result is superseded, then a
   assert.equal(state.boards.length, 1); assert.equal(state.boards[0].status, 'published');
   assert.equal((await f.request(`${f.base}/source`)).html, html('Agent结果'));
 });
+
+test('a board with a header but no explicit head gets exactly one API adapter before its scripts', async t => {
+  const f = await setup(t);
+  await f.request(`${f.base}/source`, 'PUT', {
+    version: 1, html: '<html lang="zh"><body><header>看板标题</header><script>employee.schema()</script></body></html>',
+  });
+  const res = await fetch(f.origin + f.base + '/preview', { headers: { 'Sec-Fetch-Dest': 'iframe' } });
+  const page = await res.text();
+  assert.equal(page.match(/window\.employee=/g)?.length, 1);
+  assert.match(page, /<header>看板标题<\/header>/);
+  assert.ok(page.indexOf('window.employee=') < page.indexOf('employee.schema()'));
+});

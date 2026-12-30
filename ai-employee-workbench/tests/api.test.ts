@@ -2,7 +2,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type ServerResponse } from 'node:http';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, symlink, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/api.ts';
@@ -126,6 +126,7 @@ test('HTTP A→B, independent board REST, expert, C signing/reflow and D audit c
   assert.equal(state.runs.find((run: any) => run.id === boardRun.id).status, 'succeeded', JSON.stringify(state.runs));
   const board = state.boards[0];
   assert.equal(board.status, 'draft');
+  assert.equal(board.token, undefined); assert.equal(board.htmlPath, undefined);
   const preview = await fetch(`${f.base}/api/workspaces/${wid}/boards/${board.id}/preview`, { headers: { "Sec-Fetch-Dest": "iframe" } });
   assert.equal(preview.status, 200);
   assert.match(preview.headers.get('Content-Security-Policy')!, /sandbox allow-scripts/);
@@ -133,12 +134,16 @@ test('HTTP A→B, independent board REST, expert, C signing/reflow and D audit c
   const html = await preview.text();
   assert.match(html, /window\.employee=/);
   assert.match(html, /费用看板/);
-  const auth = { Authorization: `Bearer ${board.token}` };
+  const token = f.pipeline.boards.require(wid, board.id).token;
+  assert.ok(html.includes(token));
+  const auth = { Authorization: `Bearer ${token}` };
   await f.request(`/board-api/${board.id}/schema`, 'GET', undefined, 403);
   await f.request(`/board-api/${board.id}/records`, 'POST', { datasetId: did, data: { item: '新费用', amount: 5 } }, 403, auth);
   const draftRead = await f.request(`/board-api/${board.id}/records?datasetId=${did}&limit=1`, 'GET', undefined, 200, auth);
   assert.equal(draftRead.total, 2); assert.equal(draftRead.records.length, 1);
-  await f.request(`/api/workspaces/${wid}/boards/${board.id}/publish`, 'POST', {});
+  const published = await f.request(`/api/workspaces/${wid}/boards/${board.id}/publish`, 'POST', {});
+  assert.equal(published.status, 'published');
+  assert.equal(published.token, undefined); assert.equal(published.htmlPath, undefined);
   const added = await f.request(`/board-api/${board.id}/records`, 'POST', { datasetId: did, data: { item: '新费用', amount: 5 } }, 201, auth);
   assert.equal(added.manual, true);
   const revised = await f.request(`/board-api/${board.id}/records/${added.id}`, 'POST', { version: added.version, data: { item: '新费用', amount: 6 } }, 200, auth);
@@ -280,4 +285,68 @@ test('manual source-record review survives restart, requires explicit confirmati
   const history = await f.request(`/api/workspaces/${wid}/records/${original.id}/history`);
   assert.deepEqual(history.map((record: any) => ({ version: record.version, amount: record.data.amount })), [{ version: 1, amount: 10 }, { version: 2, amount: 99 }]);
   assert.equal(history[1].historyReason, 'reviewed_cleaning_replaced');
+});
+
+test('changing the active routing rules supersedes first-time cleans and pending reviews without discarding B', async t => {
+  const f = await fixture(t);
+  const { workspace: { id: wid } } = await f.request('/api/workspaces', 'POST', { name: '路由', role: '清洗规范更新' }, 201);
+  const base = `/api/workspaces/${wid}`;
+  await f.configure(wid);
+  const file = await f.upload(wid, 'rules.csv', 'item,amount\n原值,18\n');
+  const arrived = f.pauseClean();
+  const { run } = await f.request(`${base}/files/${file.id}/clean`, 'POST', {}, 202);
+  await arrived;
+  const spec = (await f.state(wid)).specs[0];
+  await f.request(`${base}/specs/${spec.id}`, 'PUT', { ...spec, prompt: '新规则' });
+  f.resumeClean(); await f.pipeline.idle();
+  const first = await f.state(wid);
+  assert.equal(first.runs.find((r: any) => r.id === run.id).status, 'superseded');
+  assert.equal(first.files[0].state, '上传完成'); assert.equal(first.files[0].error, undefined);
+  assert.equal(first.records.length, 0);
+  assert.equal((await f.clean(wid, file.id)).status, 'succeeded');
+  const record = (await f.state(wid)).records[0];
+  await f.request(`${base}/records/${record.id}`, 'POST', { version: 1, data: { item: '修订', amount: 22 } });
+  const pending = await f.clean(wid, file.id);
+  assert.equal(pending.status, 'waiting_review');
+  await f.request(`${base}/specs`, 'POST', { name: '新规范', prompt: '按新条件路由' }, 201);
+  const state = await f.state(wid);
+  assert.equal(state.runs.at(-1).status, 'superseded');
+  assert.equal(state.files[0].state, '有更新');
+  await f.request(`${base}/runs/${pending.id}/review`, 'POST', { records: pending.result.proposal.records, replaceManual: true }, 409);
+  assert.equal((await f.state(wid)).records[0].data.amount, 22);
+});
+
+test('changes to a reviewed record release the stale review and allow a fresh clean', async t => {
+  const f = await fixture(t);
+  const { workspace: { id: wid } } = await f.request('/api/workspaces', 'POST', { name: '复核', role: '人工修订' }, 201);
+  await f.configure(wid);
+  const file = await f.upload(wid, 'review.csv', 'item,amount\n原值,10\n');
+  assert.equal((await f.clean(wid, file.id)).status, 'succeeded');
+  const record = (await f.state(wid)).records[0];
+  const revise = (version: number) => f.request(`/api/workspaces/${wid}/records/${record.id}`, 'POST', { version, data: { item: '修订', amount: version } });
+  await revise(1);
+  const old = await f.clean(wid, file.id); assert.equal(old.status, 'waiting_review');
+  await revise(2);
+  assert.equal((await f.state(wid)).runs.at(-1).status, 'superseded');
+  const current = await f.clean(wid, file.id);
+  assert.notEqual(current.id, old.id); assert.equal(current.status, 'waiting_review');
+  assert.equal(current.result.proposal.expectedRecordVersions[0].version, 3);
+});
+
+test('Pi resolves relative Skills inside the workspace and rejects parent and symlink escapes', async t => {
+  const f = await fixture(t);
+  const { workspace: { id: wid, directory } } = await f.request('/api/workspaces', 'POST', { name: '岗位 Skill', role: '按岗位加载规则' }, 201);
+  await f.configure(wid);
+  await writeFile(path.join(directory, 'local.md'), '本岗位规则');
+  const other = path.join(directory, '..', 'other.md');
+  await writeFile(other, '其他岗位规则');
+  await symlink(other, path.join(directory, 'alias.md'));
+  const file = await f.upload(wid, 'skills.csv', 'item,amount\n费用,1\n');
+  for (const skill of ['../other.md', 'alias.md', 'local.md']) {
+    const agent = (await f.state(wid)).agents.find((a: any) => a.agentId === 'agent-001');
+    await f.request(`/api/workspaces/${wid}/agents/agent-001`, 'PUT', { ...agent, skills: [skill] });
+    const run = await f.clean(wid, file.id);
+    if (skill === 'local.md') assert.equal(run.status, 'succeeded', run.error);
+    else { assert.equal(run.status, 'failed'); assert.match(run.error, /越出岗位工作目录/); }
+  }
 });

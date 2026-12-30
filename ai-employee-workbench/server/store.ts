@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, join } from 'node:path';
 import Ajv from 'ajv';
-import type { AgentConfig, AgentId, AgentRun, CleaningSpec, DataRecord, Dataset, JsonSchema, SourceFile, SourceRevision, Workspace, WorkspaceState } from '../shared/types.ts';
+import type { AgentConfig, AgentId, AgentRun, Board, CleaningSpec, DataRecord, Dataset, JsonSchema, SourceFile, SourceRevision, Workspace, WorkspaceState } from '../shared/types.ts';
 
 type Entity = Record<string, unknown>;
 type Row = { payload: string };
@@ -71,7 +71,7 @@ export class Store {
 
   close() { this.db.close(); }
 
-  private transaction<T>(fn: () => T): T {
+  transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try { const result = fn(); this.db.exec('COMMIT'); return result; }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
@@ -85,6 +85,7 @@ export class Store {
     if (!input.name?.trim() || !input.role?.trim()) throw storeError(400, '工作区名称和岗位不能为空');
     const workspaceId = id();
     const directory = realDirectory(input.directory || join(this.dataDir, 'workspaces', workspaceId));
+    if (directory === realpathSync(this.dataDir)) throw storeError(409, '应用数据目录不能作为岗位工作目录');
     return this.transaction(() => {
       for (const existing of this.listWorkspaces()) {
         const other = realDirectory(existing.directory);
@@ -189,9 +190,36 @@ export class Store {
     this.db.prepare('DELETE FROM entities WHERE kind=? AND workspace_id=? AND entity_id=?').run(kind, workspaceId, entityId);
   }
 
-  state(workspaceId: string): WorkspaceState {
+  state(workspaceId: string): Omit<WorkspaceState, 'boards'> & { boards: Board[] } {
     const agents = this.list<AgentConfig>('agents', workspaceId).map(({ apiKey, ...config }) => ({ ...config, hasApiKey: !!apiKey }));
     return { workspace: this.getWorkspace(workspaceId), files: this.list('files', workspaceId), specs: this.list('specs', workspaceId), datasets: this.list('datasets', workspaceId), records: this.list('records', workspaceId), runs: this.list('runs', workspaceId), agents, boards: this.list('boards', workspaceId), messages: this.list('messages', workspaceId), deliverables: this.list('deliverables', workspaceId), checks: this.list('checks', workspaceId), checkRules: this.list('checkRules', workspaceId) };
+  }
+
+  /** Changing routing and invalidating every frozen selection must be a single commit. */
+  changeRouting<T>(workspaceId: string, change: () => T): T {
+    return this.transaction(() => {
+      const result = change();
+      this.supersedeCleanings(workspaceId, '清洗规范已更新，请按新规范重新清洗');
+      for (const file of this.list<SourceFile>('files', workspaceId)) {
+        if (!file.revisionId) continue;
+        const state = file.cleanedRevisionId ? '有更新' : '上传完成';
+        const time = now();
+        this.put('files', { ...file, generation: file.generation + 1, state, updatedAt: time });
+        this.put('fileEvents', { id: id(), workspaceId, fileId: file.id, revisionId: file.revisionId, state, time });
+      }
+      return result;
+    });
+  }
+
+  supersedeCleanings(workspaceId: string, reason: string, fileId?: string, reviewsOnly = false) {
+    const rows = this.db.prepare(`SELECT payload FROM entities WHERE workspace_id=? AND kind='runs'
+      AND json_extract(payload,'$.kind')='clean' AND json_extract(payload,'$.status') IN ('queued','running','waiting_review')
+      AND (? IS NULL OR json_extract(payload,'$.fileId')=?)`).all(workspaceId, fileId ?? null, fileId ?? null) as Row[];
+    const runs = rows.map(row => JSON.parse(row.payload) as AgentRun).filter(run => !reviewsOnly || run.status === 'waiting_review');
+    const time = now();
+    for (const run of runs) this.put('runs', { ...run, status: 'superseded', error: reason, updatedAt: time,
+      events: [...run.events, { time, phase: 'superseded', message: reason }] });
+    return runs.length;
   }
 
   addEvent(runId: string, workspaceId: string, phase: string, message: string): AgentRun {
@@ -200,14 +228,17 @@ export class Store {
     return this.put('runs', { ...run, events: [...(run.events || []), { time: now(), phase, message }], updatedAt: now() });
   }
 
-  private validator(schema: JsonSchema) {
+  validator(schema: JsonSchema) {
     if (!schema || schema.type !== 'object' || !schema.properties || !Object.keys(schema.properties).length) throw storeError(400, 'Schema 必须包含至少一个字段');
+    if ('$async' in schema && schema.$async) throw storeError(400, '清洗规范必须使用同步 Schema 校验');
     if (Object.keys(schema.properties).length > 200) throw storeError(400, 'Schema 字段不能超过 200 个');
     for (const key of Object.keys(schema.properties)) if (!key || key.includes('\0')) throw storeError(400, 'Schema 字段名称无效');
     const folded = Object.keys(schema.properties).map(key => key.toLowerCase());
     if (new Set(folded).size !== folded.length) throw storeError(400, 'Schema 字段不能仅以字母大小写区分');
     try { return this.ajv.compile(schema); }
     catch (error) { throw storeError(400, `Schema 无效：${error instanceof Error ? error.message : String(error)}`); }
+    // SQLite returns a fresh object on every read. Do not keep its $id or object in Ajv's global cache.
+    finally { this.ajv.removeSchema(schema); }
   }
 
   private ensureTable(dataset: Dataset): string {
@@ -245,9 +276,18 @@ export class Store {
     if (row) this.db.prepare(`UPDATE ${quote(row.table_name)} SET __current=0 WHERE __id=? AND __version=?`).run(record.id, record.version);
   }
 
+  checkRecordVersions(input: PublishCleaningInput) {
+    const records = this.list<DataRecord>('records', input.workspaceId).filter(record => record.sourceFileId === input.fileId);
+    if (input.expectedRecordVersions) {
+      const expected = Array.isArray(input.expectedRecordVersions) ? Object.fromEntries(input.expectedRecordVersions.map(record => [record.id, record.version])) : input.expectedRecordVersions;
+      if (records.length !== Object.keys(expected).length || records.some(record => expected[record.id] !== record.version)) throw storeError(409, '记录版本已变化，请重新清洗');
+    }
+    return records;
+  }
+
   publishCleaning(input: PublishCleaningInput): PublishCleaningResult {
     this.getWorkspace(input.workspaceId);
-    if (!Array.isArray(input.records) || input.records.length > 100_000) throw storeError(400, '清洗结果必须为记录数组，最多 100000 条');
+    if (!Array.isArray(input.records) || !input.records.length || input.records.length > 1000) throw storeError(400, '清洗结果必须为1–1000条记录');
     const requestHash = createHash('sha256').update(canonical(input)).digest('hex');
     return this.transaction(() => {
       const previous = this.db.prepare('SELECT request_hash,result FROM publication_batches WHERE workspace_id=? AND run_id=?').get(input.workspaceId, input.runId) as { request_hash: string; result: string } | undefined;
@@ -269,14 +309,10 @@ export class Store {
       for (let index = 0; index < input.records.length; index++) {
         if (!validate(input.records[index])) throw storeError(400, `第 ${index + 1} 条记录不符合 Schema：${this.ajv.errorsText(validate.errors, { separator: '；' })}`);
       }
-      const oldRecords = this.list<DataRecord>('records', input.workspaceId).filter(record => record.sourceFileId === file.id);
+      const oldRecords = this.checkRecordVersions(input);
       if (oldRecords.some(record => record.manual)) {
         if (input.replaceManual !== true) throw storeError(409, '此文件的记录已被人工修订，请复核并明确确认后更新，不能自动覆盖');
         if (!input.expectedRecordVersions) throw storeError(409, '覆盖人工修订必须提供复核时的记录版本，请刷新后重新确认');
-      }
-      if (input.expectedRecordVersions) {
-        const expected = Array.isArray(input.expectedRecordVersions) ? Object.fromEntries(input.expectedRecordVersions.map(record => [record.id, record.version])) : input.expectedRecordVersions;
-        if (oldRecords.length !== Object.keys(expected).length || oldRecords.some(record => expected[record.id] !== record.version)) throw storeError(409, '记录版本已变化，请重新清洗');
       }
       const datasets = this.list<Dataset>('datasets', input.workspaceId).filter(dataset => dataset.specId === spec.id);
       const datasetName = datasets[0]?.name || input.datasetName?.trim() || spec.name;
@@ -326,7 +362,15 @@ export class Store {
       if (!validate(data)) throw storeError(400, `记录不符合 Schema：${this.ajv.errorsText(validate.errors)}`);
       this.archive(record, 'manual_revision');
       const next: DataRecord = { ...record, data, manual: true, version: record.version + 1, updatedAt: now() };
-      this.put('records', next); this.writeTyped(next, dataset); return next;
+      this.put('records', next); this.writeTyped(next, dataset);
+      const reason = '人工记录已更新，请重新清洗后再复核';
+      if (record.sourceFileId && this.supersedeCleanings(workspaceId, reason, record.sourceFileId, true)) {
+        const file = this.require<SourceFile>('files', record.sourceFileId, workspaceId);
+        const time = now();
+        this.put('files', { ...file, generation: file.generation + 1, state: '有更新', error: reason, updatedAt: time });
+        this.put('fileEvents', { id: id(), workspaceId, fileId: file.id, revisionId: file.revisionId, state: '有更新', time });
+      }
+      return next;
     });
   }
 

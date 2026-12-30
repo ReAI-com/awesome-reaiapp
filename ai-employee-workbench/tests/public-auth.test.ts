@@ -15,7 +15,7 @@ const MEMBER = '00000000-0000-4000-8000-000000000002';
 const SCOPE = 'profile:read model-gateway:invoke';
 type Cookies = Map<string, string>;
 
-async function fixture(t: TestContext, configured = true) {
+async function fixture(t: TestContext, configured = true, publicOrigin = PUBLIC) {
   const root = await mkdtemp(path.join(tmpdir(), 'maoding-public-'));
   let subject = ADMIN, serial = 0;
   const tokens = new Map<string, string>();
@@ -46,7 +46,7 @@ async function fixture(t: TestContext, configured = true) {
     if (address.pathname === '/oauth/revoke') return new Response(null, { status: 200 });
     throw new Error(`Unexpected fixture URL: ${address.pathname}`);
   };
-  const runtime = createApp({ dataDir: root, authFetch, auth: { publicOrigin: PUBLIC, clientId: configured ? 'maoding-test-client' : '', apiBaseUrl: API, adminSubjects: [ADMIN], allowedSubjects: [MEMBER] } });
+  const runtime = createApp({ dataDir: root, authFetch, auth: { publicOrigin, clientId: configured ? 'maoding-test-client' : '', apiBaseUrl: API, adminSubjects: [ADMIN], allowedSubjects: [MEMBER] } });
   const workspace = runtime.store.createWorkspace({ name: '隔离测试账套', role: '验证 OAuth 边界' });
   const agent = runtime.store.require<AgentConfig>('agents', 'agent-001', workspace.id);
   runtime.store.put('agents', { ...agent, apiKey: 'PRIVATE_OLD_KEY', mcp: { mcpServers: { example: { url: 'https://tool.example/mcp', headers: { Authorization: 'PRIVATE_MCP_TOKEN' }, env: { SECRET: 'PRIVATE_MCP_ENV' } } } } });
@@ -130,6 +130,8 @@ test('member cannot edit administrative resources or bypass guards by route casi
   const state = await f.json(`${base}/state`, 'GET', undefined, member);
   assert.equal(state.response.status, 200); assert.deepEqual(state.value.agents, []); assert.deepEqual(state.value.specs, []);
   assert.doesNotMatch(JSON.stringify(state.value), /PRIVATE_OLD_KEY|PRIVATE_MCP_TOKEN|PRIVATE_MCP_ENV/);
+  assert.equal(state.value.boards[0].token, undefined);
+  assert.equal(state.value.boards[0].htmlPath, undefined);
   const routes: Array<[string, string]> = [
     ['/api/workspaces', 'POST'], [`${base}/agents/agent-001`, 'PUT'], [`${base}/agents/wainao`, 'POST'],
     [`${base}/specs`, 'POST'], [`${base}/automation`, 'POST'], [`${base}/scan`, 'POST'],
@@ -161,6 +163,7 @@ test('board REST uses its own scoped bearer without OAuth cookies and HTTPS prev
   const route = `/board-api/${f.board.id}`;
   assert.equal((await f.request(`${route}/schema`, {}, member)).status, 403, 'an OAuth cookie is not a board bearer');
   assert.equal((await f.request(`${route}/schema`, { headers: { Authorization: 'Bearer incorrect' } })).status, 403);
+  assert.equal((await f.request(`${route}/schema`, { headers: { Authorization: f.board.token } })).status, 403);
   const bearer = { Authorization: `Bearer ${f.board.token}`, Origin: 'null' };
   const records = await f.json(`${route}/records?datasetId=${f.dataset.id}`, 'GET', undefined, undefined, bearer);
   assert.equal(records.response.status, 200); assert.equal(records.value.records[0].data.amount, 500);
@@ -246,4 +249,12 @@ test('public deployment without a registered OAuth client cannot expose existing
   assert.equal((await f.request(`/api/workspaces/${f.workspace.id}/state`)).status, 503);
   assert.equal((await f.request('/api/auth/login')).status, 503);
   assert.equal(f.externalCalls.length, 0);
+});
+
+test('configured public origin with trailing slash accepts same-origin requests and builds a canonical board API URL', async t => {
+  const f = await fixture(t, true, PUBLIC + '/'); const jar = await f.login(ADMIN);
+  assert.equal((await f.request('/api/bootstrap', { headers: { Origin: PUBLIC } }, jar)).status, 200);
+  const preview = await f.request(`/api/workspaces/${f.workspace.id}/boards/${f.board.id}/preview`, { headers: { 'Sec-Fetch-Dest': 'iframe' } }, jar);
+  assert.equal(preview.status, 200);
+  assert.ok((await preview.text()).includes(PUBLIC + '/board-api/' + f.board.id));
 });

@@ -187,9 +187,11 @@ test('Schema 字段安全引用为 SQL 标识符，非法数字和大小写冲�
   assert.equal(store.datasetTable(workspace.id, result.dataset.id).columns[0].field, key);
   const invalid = job(); invalid.records = [{ name: '非有限数', amount: Infinity }];
   assert.throws(() => store.publishCleaning(invalid), status(400));
+  const asyncSchema = job(); asyncSchema.schema = Object.assign({}, schema, { $async: true });
+  assert.throws(() => store.publishCleaning(asyncSchema), /同步 Schema/);
   const collision = job();
   collision.schema = { type: 'object', properties: { Name: { type: 'string' }, name: { type: 'string' } } };
-  collision.records = [];
+  collision.records = [{ Name: 'A', name: 'B' }];
   assert.throws(() => store.publishCleaning(collision), status(400));
 });
 
@@ -274,4 +276,25 @@ test('复核确认可替换人工修订，必须匹配复核版本并完整保�
   const history = store.history(original.id, workspace.id);
   assert.deepEqual(history.map(record => record.data.amount), [100, 105, 110]);
   assert.equal(history[2].historyReason, 'reviewed_cleaning_replaced');
+});
+
+test('空结果与超过 1,000 条的批次都保留上一版已发布数据', t => {
+  const { store, workspace, job } = fixture(t);
+  const first = job(); const initial = store.publishCleaning(first);
+  const update = job(first.fileId, 2);
+  for (const records of [[], Array(1001).fill({ name: '常规记录', amount: 1 })]) {
+    assert.throws(() => store.publishCleaning({ ...update, records }), status(400));
+    assert.deepEqual(store.state(workspace.id).records, initial.records);
+  }
+});
+
+test('带 $id 的 Schema 可以跨清洗和人工修订重复使用', t => {
+  const { store, workspace, job } = fixture(t);
+  const input = job();
+  input.schema = Object.assign({}, schema, { $id: 'https://example.org/ledger.schema.json' });
+  const first = store.publishCleaning(input);
+  const modified = store.reviseRecord(workspace.id, first.records[0].id, 1, { name: '销售', amount: 125 });
+  assert.equal(modified.version, 2);
+  const next = job(); next.schema = structuredClone(input.schema);
+  assert.equal(store.publishCleaning(next).dataset.id, first.dataset.id);
 });
