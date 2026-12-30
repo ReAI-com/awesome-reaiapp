@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseChangelog, safeAsset, cases } from '../scripts/content.mjs';
-import { detail, esc } from '../scripts/templates.mjs';
-import {normalizePublicCatalog,fetchPublicCatalog,publicDetail} from '../public-catalog.js';
+import { caseDetail, changelog, detail, esc } from '../scripts/templates.mjs';
+import {buildSite} from '../scripts/site-output.mjs';
+import {normalizePublicCatalog,fetchPublicCatalog,publicDetail,featuredPlugins,publicLogState} from '../public-catalog.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = process.env.REAI_OPEN_OUTPUT ? resolve(process.env.REAI_OPEN_OUTPUT) : join(root, 'dist');
@@ -124,8 +125,12 @@ test('English routes have localized UI, locale-specific download links and match
   const en=await readFile(join(out,'en/index.html'),'utf8');
   const zh=await readFile(join(out,'index.html'),'utf8');
   assert.match(en,/<html lang="en"/);
-  assert.match(en,/Say your idea\./);
-  assert.match(en,/Hand off the rest\./);
+  const catalog=JSON.parse(await readFile(join(out,'catalog.json'),'utf8'));
+  const {previews}=await import('../home-previews.js');
+  const {messages}=await import('../i18n.js');
+  const active=previews.find(p=>catalog.some(app=>app.appId===p.appId));
+  assert.ok(en.includes(active ? messages.en[active.key+'.title1'] : messages.en['home.headline1']));
+  assert.ok(en.includes(active ? messages.en[active.key+'.title2'] : messages.en['home.headline2']));
   const authoredEnglish = en.replace(/<a[^>]*data-language-switch[^>]*>.*?<\/a>/g, '');
   assert.ok(!/[\u3400-\u9fff]/.test(authoredEnglish), 'English homepage must translate authored copy except the Chinese switch');
   assert.match(en,/href="https:\/\/ai-board.reai.com\/en\/download"/);
@@ -138,7 +143,6 @@ test('English routes have localized UI, locale-specific download links and match
   assert.match(docs,/English reading guide/);
   assert.match(docs,/Back to ReAI Open/);
   assert.match(docs,/href="\/en\/"[^>]*target="_self"/);
-  const catalog=JSON.parse(await readFile(join(out,'catalog.json'),'utf8'));
   for(const p of catalog) {
     const page=await readFile(join(out,'en/apps',p.appId,'index.html'),'utf8');
     assert.match(page,/About this plugin/);
@@ -159,10 +163,77 @@ test('preview selector only includes supported apps present in the public catalo
   assert.ok(!rendered.includes('src="/assets/previews/voice.mp4'));
   assert.match(rendered,/voice.png\?v=test123/);
   assert.ok(!heroPreview([],'test123').includes('<video'));
+  assert.match(heroPreview([],'test123'), /id="hero-title"/);
   const {messages}=await import('../i18n.js');
   for(const p of previews)for(const suffix of ['title1','title2','intro','source','alt',...Array.from({length:p.steps||3},(_,i)=>'step'+i)]){
     assert.ok(messages.zh[p.key+'.'+suffix],p.key+'.'+suffix);
     assert.ok(messages.en[p.key+'.'+suffix],p.key+'.'+suffix);
   }
   assert.match(rendered,/data-preview-step="3"/);
+});
+
+test('language switching preserves searches and version identifiers that resemble file names', async () => {
+  const {localizedPath,localizeHtml} = await import('../i18n.js');
+  assert.equal(localizedPath('/en?plugin=voice','zh'), '/?plugin=voice');
+  assert.equal(localizedPath('/docs/en?q=javascript#search','en'), '/docs/en?q=javascript#search');
+  assert.equal(localizedPath('/apps/?q=sample.js','en'), '/en/apps/?q=sample.js');
+  assert.equal(localizedPath('/en/apps/com.reai.voice/changelog/?version=1.0.0%2Bdata.json#v','zh'),
+    '/apps/com.reai.voice/changelog/?version=1.0.0%2Bdata.json#v');
+  const original = '<p data-source-text>https://ai-board.reai.com/zh/download</p>';
+  assert.equal(localizeHtml(original,'en'),original);
+});
+
+test('catalog snapshots include only plain display fields and public asset locations', () => {
+  const asset='https://block2-api.wainao.chat/public/app-store/assets/fixture-1';
+  const app={appId:'com.example.editor',name:'Editor',latestRelease:{version:'2.0.2'},reviewStatus:'approved'};
+  const normalize=fields=>normalizePublicCatalog({groups:{appStore:{schemaVersion:1,apps:[{...app,...fields}]}}})[0];
+  const plugin=normalize({
+    iconUrl:asset+'?internal=private-value', category:{private:'private-value'}, developerName:{private:'private-value'},
+    screenshots:[null,{url:asset+'#private-value'},{url:asset,caption:{private:'private-value'}}],
+  });
+  assert.equal(plugin.icon,null);
+  assert.deepEqual(plugin.screenshots, [{url:asset,caption:''}]);
+  assert.ok(!JSON.stringify(plugin).includes('private-value'));
+  assert.equal(normalize({category:'constructor'}).category,'other');
+  assert.throws(()=>normalize({latestRelease:{version:'  '}}),/名称或版本/);
+  assert.throws(()=>normalize({appId:['com.example.editor']}),/标识/);
+});
+
+test('featured apps and scenarios use exact app IDs even when another publisher uses the same slug', () => {
+  const other={appId:'com.example.voice',slug:'voice',name:'Other'};
+  const voice={appId:'com.reai.voice',slug:'voice',name:'Voice'};
+  const catalog=[other,voice];
+  assert.deepEqual(featuredPlugins(catalog),[voice,other]);
+  const page=caseDetail(cases.find(c=>c.slug==='writing'),catalog);
+  assert.match(page,/href="\/apps\/com\.reai\.voice\/"/);
+  assert.ok(!page.includes('com.example.voice'));
+  assert.ok(!page.includes('src=""'));
+});
+
+test('changelog refresh distinguishes new listings from missing and exact release notes', () => {
+  const plugin={appId:'com.example.tool',version:'2.0.0'};
+  const requested='1.0.0+beta';
+  const entries=[{dataset:{version:'2.0.0'}},{dataset:{version:requested}}];
+  assert.equal(publicLogState(undefined,requested,[]).message,'detail.notListed');
+  assert.equal(publicLogState(plugin,requested,[]).message,'log.missing');
+  assert.equal(publicLogState(plugin,requested,entries).entry,entries[1]);
+  assert.equal(publicLogState(plugin,null,entries).entry,entries[0]);
+  assert.equal(publicLogState(plugin,'1.0.0',entries).message,'log.missing');
+  const page=changelog({appId:'',version:'',name:'插件',changelog:[]});
+  assert.match(page,/data-catalog-notice/);
+  assert.ok(!page.includes('/apps//'));
+});
+
+test('a rebuild excludes stale pages, preserves the last working site and refuses a nonempty custom target', async t => {
+  await mkdir(join(root,'.artifacts'), {recursive:true});
+  const work=await mkdtemp(join(root,'.artifacts/site-test-'));
+  t.after(()=>rm(work,{recursive:true,force:true}));
+  const dist=await buildSite(work,undefined,dir=>writeFile(join(dir,'withdrawn.html'),'old'));
+  await assert.rejects(buildSite(work,undefined,async()=>{throw new Error('interrupted');}),/interrupted/);
+  assert.equal(await readFile(join(dist,'withdrawn.html'),'utf8'),'old');
+  await assert.rejects(buildSite(work,dist,async()=>{}),/empty directory/);
+  await buildSite(work,undefined,dir=>writeFile(join(dir,'new.html'),'new'));
+  assert.deepEqual(await readdir(dist),['new.html']);
+  const previous=(await readdir(join(work,'.artifacts'))).find(name=>name.startsWith('previous-'));
+  assert.equal(await readFile(join(work,'.artifacts',previous,'dist/withdrawn.html'),'utf8'),'old');
 });

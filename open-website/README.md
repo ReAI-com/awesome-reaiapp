@@ -13,7 +13,7 @@
 | `/showcase/` | 内容创作、研究开发、设备诊断三个组合场景 |
 | `/showcase/<slug>/` | 场景步骤、用到的插件、预期结果与适用边界 |
 | `/developers/` | 开发路径、SDK、设计、审核与版本规范入口 |
-| `/docs/` | 既有 VitePress 文档整合，中文23篇完整规范，英文23篇阅读指南，支持深链接、搜索和返回平台 |
+| `/docs/` | 既有 VitePress 文档整合，中文规范与对应的英文阅读指南，支持深链接、搜索和返回平台 |
 
 插件展示使用现有 [匿名公共 Catalog](https://block2-api.wainao.chat/public/client-config?groups=appStore)，读取 `groups.appStore.apps`：名称、短文案、介绍、开发者、分类、`latestRelease.version`、`iconUrl` 和截图。以 appId 关联详情；只保留审核通过记录的展示字段，不导出 OAuth / Project / Publisher 内部标识、审核 ID、安装包下载信息或本地 Manifest 权限。2026-10-02 实测返回7个插件；此数量随公开发布变化，不写死在页面中。
 
@@ -42,7 +42,7 @@ bun run preview
 
 打开 [本地站点](http://127.0.0.1:4318/)。预览仅监听 `127.0.0.1`，服务 `dist/`，支持文档 clean URL、插件深链接刷新和真正的404状态。新增公开 appId 可由静态通用详情页读取目录并展示；正式部署需为 `/apps/<appId>/` 与其日志路径配置静态模板回退，不能把整个网站的未知地址回退为首页。不要直接打开源码 `index.html`，它依赖构建生成的目录数据。
 
-`bun run prepare:preview` 与构建命令相同，预览和交付统一使用 `dist/`，不向源码模板写入生成页面。构建不会执行远端发布，也不包含候选 Logo 对照页。
+`bun run prepare:preview` 与构建命令相同，预览和交付统一使用 `dist/`，不向源码模板写入生成页面。默认构建先写入独立目录，成功后才替换 `dist/`，之前的产物保存在本地的 `.artifacts/previous-*/dist/`，以免下架插件和已移除的文档残留在新包。指定 `REAI_OPEN_OUTPUT` 时使用新目录或空目录。构建不会执行远端发布，也不包含候选 Logo 对照页。
 
 ## 维护位置
 

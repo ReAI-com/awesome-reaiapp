@@ -9,23 +9,23 @@ import { fetchPublicCatalog } from '../public-catalog.js';
 import { directory, detail, changelog, showcase, caseDetail, developers, notFound, genericDetail } from './templates.mjs';
 import {heroPreview} from './hero-preview.mjs';
 import {previews} from '../home-previews.js';
+import {buildSite} from './site-output.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(root, '..');
 const assetNames=['index.html','styles.css','pages.css','home.css','home.js','home-previews.js','scripts/hero-preview.mjs','app.js','public-catalog.js','i18n.js',...previews.flatMap(p=>[`assets/previews/${p.id}.mp4`,`assets/previews/${p.id}.png`])];
 const assetHash=createHash('sha256');
 for (const bytes of await Promise.all(assetNames.map(name=>readFile(join(root,name))))) assetHash.update(bytes);
-const assetVersion=assetHash.digest('hex').slice(0,12);
 const legacyAppIds = JSON.parse(await readFile(join(root, 'scripts/legacy-app-ids.json'), 'utf8'));
 if (!Array.isArray(legacyAppIds) || new Set(legacyAppIds).size !== legacyAppIds.length || legacyAppIds.some(id => typeof id !== 'string' || !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(id))) throw new Error('The legacy app ID list is invalid.');
 const catalog = await fetchPublicCatalog();
+const assetVersion=assetHash.update(JSON.stringify(catalog)).digest('hex').slice(0,12);
 const provenance = JSON.parse(await readFile(join(root, 'assets/brand-sources.json'), 'utf8'));
 if (JSON.stringify(provenance.approvedCandidates) !== '[1,3]') throw new Error('Approved brand assets missing');
 
 // 使用既有文档构建，保持 docs/ 为唯一内容源。仅匿名只读公共 Catalog，不执行发布。
 execFileSync('bun', ['run', 'build'], { cwd: join(repo, 'website'), stdio: 'inherit', timeout: 120000,
   env: { ...process.env, VITE_REAI_OPEN_PLATFORM: '1' } });
-const destinations = [process.env.REAI_OPEN_OUTPUT ? resolve(process.env.REAI_OPEN_OUTPUT) : join(root, 'dist')];
 const publicCatalog = catalog.map(({ iconSource, ...p }) => p);
 const json = JSON.stringify(publicCatalog, null, 2);
 const script = `window.REAI_CATALOG = ${json.replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')};\n`;
@@ -66,18 +66,15 @@ async function integrateDocs(output) {
   }
   }
 }
-for (const output of destinations) {
-  await mkdir(output, { recursive: true });
-  if (output !== root) {
-    for (const name of ['styles.css','pages.css','home.css','home.js','home-previews.js','app.js','public-catalog.js','i18n.js']) {
-      let source=await readFile(join(root,name),'utf8');
-      if(name.endsWith('.js')) source=source.replace(/(from\s+["']\/(?:public-catalog|i18n|home-previews)\.js)(["'])/g,`$1?v=${assetVersion}$2`);
-      await save(output,name,source);
-    }
-    await save(output,'index.html',(await readFile(join(root,'index.html'),'utf8')).replace('<!--PLUGIN_PREVIEWS-->',heroPreview(catalog,assetVersion)));
-    await copyFile(join(root,'legal/THIRD-PARTY-NOTICES.txt'),join(output,'THIRD-PARTY-NOTICES.txt'));
-    await cp(join(root, 'assets'), join(output, 'assets'), { recursive: true });
+const destination = await buildSite(root, process.env.REAI_OPEN_OUTPUT, async output => {
+  for (const name of ['styles.css','pages.css','home.css','home.js','home-previews.js','app.js','public-catalog.js','i18n.js']) {
+    let source=await readFile(join(root,name),'utf8');
+    if(name.endsWith('.js')) source=source.replace(/(from\s+["']\/(?:public-catalog|i18n|home-previews)\.js)(["'])/g,`$1?v=${assetVersion}$2`);
+    await save(output,name,source);
   }
+  await save(output,'index.html',(await readFile(join(root,'index.html'),'utf8')).replace('<!--PLUGIN_PREVIEWS-->',heroPreview(catalog,assetVersion)));
+  await copyFile(join(root,'legal/THIRD-PARTY-NOTICES.txt'),join(output,'THIRD-PARTY-NOTICES.txt'));
+  await cp(join(root, 'assets'), join(output, 'assets'), { recursive: true });
   // 未公开的本地插件不再展示源码快照；旧入口使用公开目录查询。
   for (const appId of legacyAppIds.filter(id=>!catalog.some(a=>a.appId===id))) {
     await save(output, `apps/${appId}/index.html`, genericDetail(appId));
@@ -97,5 +94,5 @@ for (const output of destinations) {
   await save(output, 'developers/index.html', developers());
   await save(output, '404.html', notFound());
   await integrateDocs(output);
-}
-console.log(`ReAI Open built: ${catalog.length} plugins, ${cases.length} scenarios, local VitePress docs; ${destinations.join(', ')}`);
+});
+console.log(`ReAI Open built: ${catalog.length} plugins, ${cases.length} scenarios, local VitePress docs; ${destination}`);
