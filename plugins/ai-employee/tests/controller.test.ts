@@ -227,3 +227,61 @@ describe("confirmed role-isolated HTML pages", () => {
     expect(controller.snapshot().pages.some(page => page.id === definition.id)).toBe(false);
   });
 });
+
+describe("retry and concurrent editing", () => {
+  test("retrying the same source or page reuses its uncommitted timestamp without changing the payload", async () => {
+    const store = new MemoryStore();
+    let timestamp = "2026-10-10T10:00:00.000Z";
+    const controller = new EmployeeController(new EmployeeRepository(store), { defaultProfile: FINANCE_PROFILE, now: () => timestamp });
+    await controller.init();
+    const proposal = createPageProposal(customPage(), controller.snapshot(), "recover-page");
+    store.failIndex = true;
+    await expect(controller.importText("same.csv", csv)).rejects.toThrow("更新");
+    await expect(controller.confirmPageProposal(proposal)).rejects.toThrow("更新");
+    store.failIndex = false;
+    timestamp = "2026-10-10T10:00:01.000Z";
+    const source = await controller.importText("same.csv", csv);
+    expect(source.importedAt).toBe("2026-10-10T10:00:00.000Z");
+    expect(controller.snapshot().sources).toHaveLength(1);
+    await expect(controller.confirmPageProposal({ ...proposal, definition: { ...proposal.definition, title: "不同内容" } })).rejects.toThrow();
+    expect((await controller.confirmPageProposal(proposal)).createdAt).toBe("2026-10-10T10:00:00.000Z");
+    expect(controller.snapshot().pages.filter(page => page.id === proposal.definition.id)).toHaveLength(1);
+  });
+
+  test("a stale profile editor cannot overwrite settings saved in a second instance", async () => {
+    const { controller, store } = await fixture();
+    await controller.setupPassword("example-password-42");
+    const other = (await fixture(store)).controller;
+    await other.unlock("example-password-42");
+    await controller.saveProfile({ ...FINANCE_PROFILE, name: "财务新版" });
+    await expect(other.saveProfile({ ...FINANCE_PROFILE, name: "过期配置" })).rejects.toThrow("岗位配置已变更");
+    expect(other.snapshot().profile.name).toBe("财务新版");
+  });
+
+  test("a failed record save cannot reserve the next revision or appear in history", async () => {
+    const { controller, store } = await fixture();
+    const source = await controller.importText("finance.csv", csv); await controller.processSource(source.id);
+    const row = controller.snapshot().records[0];
+    store.failIndex = true;
+    await expect(controller.editRecord(row.id, { amount: 50 }, 1)).rejects.toThrow("更新");
+    store.failIndex = false;
+    const reopened = (await fixture(store)).controller;
+    const edited = await reopened.editRecord(row.id, { amount: 60 }, 1);
+    expect(edited.revision).toBe(2);
+    expect((await reopened.getRecordHistory(row.id)).map(record => record.values.amount)).toEqual([row.values.amount, 60]);
+    expect(reopened.snapshot().storage.orphanCount).toBe(2);
+  });
+
+  test("stale company edits cannot silently overwrite another page, and record history follows the active role", async () => {
+    const { controller, store } = await fixture();
+    const other = (await fixture(store)).controller;
+    await controller.setCompanySettings({ name: "新版公司" });
+    await expect(other.setCompanySettings({ name: "过期公司" })).rejects.toThrow("公司设置");
+    expect(other.snapshot().company.name).toBe("新版公司");
+    const source = await controller.importText("finance.csv", csv); await controller.processSource(source.id);
+    const row = controller.snapshot().records[0];
+    await controller.setupPassword("example-password-42");
+    await controller.switchProfile("hr");
+    await expect(controller.getRecordHistory(row.id)).rejects.toThrow("当前岗位");
+  });
+});

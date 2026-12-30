@@ -45,15 +45,27 @@ export default defineApp({
     // 停引擎的同时中止本插件的循环，否则停止后再恢复，旧循环会接着发动作。
     // 可能存在多个挂载页面，逐个登记，停止时全部中止。
     const abortHooks = new Set<() => void>();
+    const engineViews = new Set<() => void>();
+    let stopping = 0;
+    const syncEngineViews = () => {
+      for (const refresh of engineViews) refresh();
+    };
 
     // 紧急停止做成 Command（host/user 可调）：任务跑飞时用户可以不进插件页面，
     // 从宿主命令层一刀切断；引擎会强制抬起按住的鼠标按钮。
-    const abortAllTasks = () => {
+    async function stopEngine() {
+      stopping++;
       for (const abort of abortHooks) abort();
-    };
+      syncEngineViews();
+      try {
+        await computerCall("computer.stop", {});
+      } finally {
+        stopping--;
+        syncEngineViews();
+      }
+    }
     ctx.commands.register("com.reai.computer.stop", async () => {
-      abortAllTasks();
-      await computerCall("computer.stop", {});
+      await stopEngine();
       return { status: "stopped" as const };
     });
 
@@ -97,7 +109,6 @@ export default defineApp({
             onStop: async () => {
               // 与宿主命令同一语义：停引擎并中止所有页面的任务循环，
               // 避免引擎恢复后旧循环接着跑。
-              abortAllTasks();
               await refreshAfterAction("computer.stop");
             },
             onResume: () => refreshAfterAction("computer.resume"),
@@ -136,6 +147,7 @@ export default defineApp({
 
         async function refreshEngineState() {
           const seq = ++engineStateSeq;
+          if (stopping) { view.setEngineState(null); return; }
           try {
             const state = await computerCall<ComputerState>("computer.state", {});
             if (!disposed && seq === engineStateSeq) view.setEngineState(state);
@@ -144,25 +156,34 @@ export default defineApp({
           }
         }
 
+        engineViews.add(refreshEngineState);
+        subscriptions.push(() => engineViews.delete(refreshEngineState));
+
         async function refreshAfterAction(method: Parameters<typeof computerCall>[0]) {
+          if (method === "computer.resume" && stopping) return;
           try {
-            await computerCall(method, {});
+            if (method === "computer.stop") await stopEngine();
+            else await computerCall(method, {});
             clearNotice(method);
           } catch (cause) {
             notifyFailure(method, causeMessage(cause, "computer").key, cause);
           }
-          await Promise.all([refreshPermissions(), refreshEngineState()]);
+          if (method === "computer.resume") syncEngineViews();
+          if (disposed) return;
+          if (method === "computer.stop" || method === "computer.resume") await refreshPermissions();
+          else await Promise.all([refreshPermissions(), refreshEngineState()]);
         }
 
         async function startTask(task: string) {
-          if (!configReady) return; // 视图已禁用按钮，这里再守一道
+          if (disposed || stopping || !configReady) return; // 视图已禁用按钮，这里再守一道
           abortRequested = false;
           view.clearSteps();
           view.setTaskRunning(true);
           try {
             const result = await runComputerTask(vlm, task, {
-              shouldAbort: () => abortRequested,
+              shouldAbort: () => disposed || abortRequested,
               onStep: (report) => {
+                if (disposed) return;
                 view.setTaskProgress(report.step);
                 view.appendStep({
                   step: report.step,
@@ -173,12 +194,14 @@ export default defineApp({
                 });
               },
             });
-            view.setTaskResult(result.message, result.status === "done");
+            if (!disposed) view.setTaskResult(result.message, result.status === "done");
           } catch (cause) {
-            view.setTaskResult({ key: "result.crashed", raw: describeError(cause) }, false);
+            if (!disposed) view.setTaskResult({ key: "result.crashed", raw: describeError(cause) }, false);
           } finally {
-            view.setTaskRunning(false);
-            void refreshEngineState();
+            if (!disposed) {
+              view.setTaskRunning(false);
+              void refreshEngineState();
+            }
           }
         }
 

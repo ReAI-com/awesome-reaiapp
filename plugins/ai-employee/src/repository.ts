@@ -38,10 +38,19 @@ export class EmployeeRepository {
   async loadIndex(): Promise<RepositoryIndex> {
     if (!this.initialized) return this.initialize(); const current = await this.store.get(INDEX_KEY); this.index = validIndex(current); this.remember(INDEX_KEY, current); return clone(this.index);
   }
-  async readObject<T>(key: string): Promise<T> {
+  async findObject<T>(key: string): Promise<T | undefined> {
     if (!this.initialized) await this.initialize();
-    if (!this.cached.has(key)) { const value = await this.store.get<T>(key); if (value === undefined) reject("STORE_CORRUPT", `索引引用的对象不存在：${key}`); this.remember(key, value); }
+    if (!this.cached.has(key)) {
+      const value = await this.store.get<T>(key);
+      if (value === undefined) return undefined;
+      this.remember(key, value);
+    }
     return clone(this.cached.get(key)) as T;
+  }
+  async readObject<T>(key: string): Promise<T> {
+    const value = await this.findObject<T>(key);
+    if (value === undefined) reject("STORE_CORRUPT", `索引引用的对象不存在：${key}`);
+    return value;
   }
   private reachable(): Set<string> {
     const active = new Set<string>([INDEX_KEY, this.index.companyKey, ...Object.values(this.index.profiles), ...this.index.sources.map(id => `raw/${id}`), ...this.index.reports, ...(this.index.pages ?? []), ...this.index.audits, ...Object.values(this.index.records).map(ref => ref.key)]);

@@ -1,3 +1,4 @@
+import manifest from "../app.manifest.json";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { readFileSync } from "node:fs";
@@ -371,5 +372,28 @@ test("locale changes preserve model choice without updateSettings", async () => 
   expect(select.value).toBe("text-quality");
   expect(root.textContent).toContain("通用文本");
   expect(saved).toEqual([]);
+  view.destroy(); root.remove();
+});
+
+test("settings show installed bilingual release notes and a selectable fallback address", async () => {
+  const root = document.createElement("div"); document.body.append(root);
+  const view = mountDshObserverView(root, snapshot(), {
+    ...settingsActions, refresh: async () => undefined,
+    sessionDetail: async () => detail, historyPage: async () => history,
+  });
+  await view.showSettings();
+  const info = root.querySelector<HTMLElement>(".plugin-info")!;
+  const version = info.querySelector<HTMLButtonElement>("[data-version]")!;
+  const about = info.querySelector<HTMLButtonElement>("[data-about]")!;
+  expect(version.nextElementSibling).toBe(about);
+  expect(version.textContent).toBe(`版本 ${manifest.version}`);
+  version.click();
+  expect(info.textContent).toContain("候选");
+  setLocale("en"); view.refreshLocale();
+  expect(version.textContent).toBe(`Version ${manifest.version}`);
+  expect(info.textContent).toContain("(candidate)");
+  expect(about.getAttribute("aria-label")).toContain("About ");
+  about.click();
+  expect(info.textContent).toContain(`https://open.reai.com/apps/${manifest.appId}`);
   view.destroy(); root.remove();
 });

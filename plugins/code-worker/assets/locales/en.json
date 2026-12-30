@@ -5,6 +5,7 @@
     "back": "Back to global orchestration board"
   },
   "tabs": {
+    "settings": "Settings",
     "label": "Orchestration views",
     "board": "Global board",
     "roles": "Agent roles",
@@ -178,5 +179,13 @@
     "retained": "The task source and backup digest remain here. Consult your saved JSON for delivery, test and merge reports.",
     "failed": "Operation did not finish. Reopen the task and export a fresh backup before retrying.",
     "cleanupPending": "Task archived; some hidden evidence files could not be removed. Active tasks are unaffected."
+  },
+  "pluginInfo": {
+    "version": "Version {version}",
+    "viewNotes": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "retry": "Could not open the browser. Try again or copy this address.",
+    "unavailable": "Release notes unavailable for this version."
   }
 }

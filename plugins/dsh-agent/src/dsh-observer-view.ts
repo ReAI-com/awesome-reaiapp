@@ -1,3 +1,4 @@
+import { createPluginInfo, type PluginSurfaces } from "./plugin-info";
 import { t, currentLocale, updateLocalizedMarkup } from "./i18n";
 import type {
   DshObserverHistoryItem,
@@ -9,6 +10,7 @@ import type {
 } from "@reai/app-sdk/v1";
 
 export interface DshObserverViewActions {
+  surfaces?: PluginSurfaces;
   refresh(): Promise<void>;
   sessionDetail(sessionId: string): Promise<DshObserverSessionDetail>;
   historyPage(sessionId: string, cursor?: string, limit?: number): Promise<DshObserverHistoryPage>;
@@ -123,6 +125,7 @@ export function mountDshObserverView(
   initialSnapshot: DshObserverSnapshot,
   actions: DshObserverViewActions,
 ): DshObserverView {
+  const pluginInfo = createPluginInfo(t, () => currentLocale() === "en-US", actions.surfaces);
   let snapshot = initialSnapshot;
   let page: Page = "main";
   let settings: DshObserverSettings | undefined;
@@ -228,6 +231,7 @@ export function mountDshObserverView(
             <p class="dsho-readonly-note">${esc(t("ui.m031"))}</p>
           </section>
         </div>
+        <div data-info-slot></div>
       </section>
     </div>`;
   };
@@ -237,6 +241,7 @@ export function mountDshObserverView(
     if (page === "settings") {
       if (localeOnly) updateLocalizedMarkup(root, renderSettings());
       else { root.innerHTML = renderSettings(); bind(); }
+      pluginInfo(root.querySelector<HTMLElement>("[data-info-slot]")!);
       return;
     }
     const mainScrollTop = root.querySelector<HTMLElement>(".dsho-main")?.scrollTop ?? 0;

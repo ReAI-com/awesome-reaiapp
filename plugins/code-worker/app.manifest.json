@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.code-worker",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisherId": "4d8a4ddb-2293-4b11-9ef4-3f24f117998c",
   "oauthAppId": "dG97j526ryUf5avLvnUOBNaV0YnhHbNc",
   "name": "AI 代码编排",

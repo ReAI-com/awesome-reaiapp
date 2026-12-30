@@ -1,3 +1,4 @@
+import { createPluginInfo, type PluginSurfaces } from "./plugin-info";
 import { adminSnapshot, project, writeSchemas, ROLES, type Board, type Child, type Limits, type Role } from "./domain";
 import { createI18n, updateLocalizedMarkup } from "./i18n";
 import { icon, sprite } from "./icons";
@@ -8,6 +9,7 @@ export type Connection =
   | { state: "ready"; board: Board }
   | { state: "loading" | "unavailable" | "error" | "forbidden" };
 export interface ViewOptions {
+  surfaces?: PluginSurfaces;
   locale: string;
   limits: Limits;
   connection: Connection;
@@ -20,12 +22,13 @@ export interface ViewOptions {
   archiveTask?(id: string, revision: number, digest: string): Promise<boolean>;
   onNavigate(nav: { key: string; label: string } | null): void;
 }
-type Tab = "board" | "roles" | "api" | "skill";
+type Tab = "settings" | "board" | "roles" | "api" | "skill";
 const esc = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
 /** Administrator UI only. Inspecting an Agent never assumes that Agent's identity. */
 export function mountCodeWorker(root: HTMLElement, options: ViewOptions) {
   const i18n = createI18n(options.locale), t = i18n.t;
+  const pluginInfo = createPluginInfo(t, i18n.english, options.surfaces);
   let connection = options.connection, limits = { ...options.limits };
   let tab: Tab = "board", taskId: string | null = null, identity: string | null = null;
   let backup: { id: string; text: string; digest: string; revision: number } | undefined;
@@ -96,7 +99,7 @@ export function mountCodeWorker(root: HTMLElement, options: ViewOptions) {
   }
   function markup() {
     const guard = connection.state === "loading" || connection.state === "error" || connection.state === "forbidden";
-    return `<nav class="cw-tabs" aria-label="${esc(t("tabs.label"))}">${(["board", "roles", "api", "skill"] as const).map(id => `<button type="button" data-tab="${id}"${tab === id ? ' aria-current="page"' : ""}>${esc(t(`tabs.${id}`))}</button>`).join("")}<span class="cw-note">${esc(t("common.admin"))}</span></nav><div class="cw-content">${tab === "skill" ? skill() : guard ? statePanel(connection.state as "loading" | "error" | "forbidden") : tab === "roles" ? roles() : tab === "api" ? api() : taskBoard()}</div>`;
+    return `<nav class="cw-tabs" aria-label="${esc(t("tabs.label"))}">${(["board", "roles", "api", "skill", "settings"] as const).map(id => `<button type="button" data-tab="${id}"${tab === id ? ' aria-current="page"' : ""}>${esc(t(`tabs.${id}`))}</button>`).join("")}<span class="cw-note">${esc(t("common.admin"))}</span></nav><div class="cw-content">${tab === "settings" ? '<div data-info-slot></div>' : tab === "skill" ? skill() : guard ? statePanel(connection.state as "loading" | "error" | "forbidden") : tab === "roles" ? roles() : tab === "api" ? api() : taskBoard()}</div>`;
   }
   function reportNav() {
     const task = board()?.tasks.find(task => task.id === taskId);
@@ -104,7 +107,10 @@ export function mountCodeWorker(root: HTMLElement, options: ViewOptions) {
   }
   function render() {
     if (stopped) return;
-    skillSelected = false; page.innerHTML = markup(); drawer.setAttribute("aria-label", t("common.dialog")); reportNav();
+    if (tab === "settings" && page.querySelector("[data-info-slot]")) return;
+    skillSelected = false; page.innerHTML = markup();
+    if (tab === "settings") pluginInfo(page.querySelector<HTMLElement>("[data-info-slot]")!);
+    drawer.setAttribute("aria-label", t("common.dialog")); reportNav();
   }
   function drawerMarkup() {
     if (!dialog) return "";
@@ -241,6 +247,7 @@ export function mountCodeWorker(root: HTMLElement, options: ViewOptions) {
     setLocale(locale: string) {
       if (stopped || !i18n.setLocale(locale)) return;
       updateLocalizedMarkup(page, markup());
+      if (tab === "settings") pluginInfo();
       if (dialog) updateLocalizedMarkup(drawer, drawerMarkup());
       drawer.setAttribute("aria-label", t("common.dialog")); reportNav();
     },

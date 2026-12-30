@@ -53,7 +53,13 @@ export class EmployeeController {
     }
     return pages;
   }
-  async refresh(): Promise<void> {
+  private enqueue<T>(perform: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(perform);
+    this.tail = result.catch(() => undefined);
+    return result;
+  }
+  refresh(): Promise<void> { return this.enqueue(() => this.refreshNow()); }
+  private async refreshNow(): Promise<void> {
     this.index = await this.repository.loadIndex(); const profileKey = this.index.profiles[this.index.activeProfileId]; if (!profileKey || !this.index.companyKey) reject("STORE_CORRUPT", "工作台配置索引缺失");
     const profile = validateProfile((await this.repository.readObject<ProfileVersion>(profileKey)).profile); const company = validateCompany((await this.repository.readObject<CompanyVersion>(this.index.companyKey)).company);
     if (this.unlockedGuardKey !== this.index.guardKey) this.unlockedGuardKey = undefined;
@@ -68,7 +74,11 @@ export class EmployeeController {
     this.state = { revision: this.index.revision, profile, profileVersion: profileKey, dashboard: defaults.dashboard, pages: [...defaults.pages, ...customPages], availableProfiles, company, sources, records, reports, audit, passwordConfigured: !!this.index.guardKey, developerUnlocked: !!this.unlockedGuardKey, storage: await this.repository.storageStats() }; this.emit();
   }
   private action<T>(perform: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(async () => { await this.refresh(); try { const value = await perform(); await this.refresh(); return value; } catch (error) { await this.refresh(); throw error; } }); this.tail = result.catch(() => undefined); return result;
+    return this.enqueue(async () => {
+      await this.refreshNow();
+      try { return await perform(); }
+      finally { await this.refreshNow(); }
+    });
   }
   private publish(objects: ImmutableObject[], change: (index: RepositoryIndex) => RepositoryIndex, action: string, entityId: string, detail: string): Promise<RepositoryIndex> {
     const revision = this.index.revision; const audit: AuditEvent & { previousKey?: string } = { id: this.id(), action, entityId, revision: revision + 1, at: this.now(), detail, ...(this.index.audits.at(-1) ? { previousKey: this.index.audits.at(-1) } : {}) }; const key = `audit/${audit.id}`;
@@ -86,6 +96,10 @@ export class EmployeeController {
   importBytes(input: { name: string; bytes: Uint8Array; mimeType?: string }): Promise<SourceSummary> {
     return this.action(async () => {
       const raw = await createRawSource(input, this.now()); const existing = this.state.sources.find(item => item.id === raw.id); if (existing) return existing;
+      // A failed index CAS can leave this immutable object behind. Reuse only
+      // its timestamp; commit still compares every supplied byte and field.
+      const pending = await this.repository.findObject<StoredSource>(`raw/${raw.id}`);
+      if (pending && Number.isFinite(Date.parse(pending.importedAt))) raw.importedAt = pending.importedAt;
       if (this.index.sources.length >= LIMITS.sources) reject("SOURCE_LIMIT", "最多保存200份原件"); const { text: _text, ...stored } = raw;
       await this.publish([{ key: `raw/${raw.id}`, value: stored }], index => ({ ...index, sources: [...index.sources, raw.id] }), "source.import", raw.id, `保存${raw.name}，SHA-256 ${raw.sha256}`);
       const { bytesBase64: _bytes, text: _rawText, ...summary } = raw; return summary;
@@ -109,19 +123,29 @@ export class EmployeeController {
   private reviseRecord(id: string, patch: Record<string, RecordValue> | undefined, archived: boolean | undefined, expectedRevision?: number): Promise<EmployeeRecord> {
     return this.action(async () => { const reference = this.index.records[id]; if (!reference || reference.profileId !== this.state.profile.id) reject("RECORD_NOT_FOUND", "未找到当前岗位记录"); const prior = (await this.repository.readObject<RecordVersion>(reference.key)).record;
       if (expectedRevision !== undefined && prior.revision !== expectedRevision) reject("RECORD_CONFLICT", "该记录已变更，请刷新后重试");
-      const record: EmployeeRecord = { ...prior, revision: prior.revision + 1, updatedAt: this.now(), values: patch ? validateRecordValues({ ...prior.values, ...patch }, this.state.profile) : prior.values, archived: archived ?? prior.archived }; const key = `record/${id}/${record.revision}`;
+      const record: EmployeeRecord = { ...prior, revision: prior.revision + 1, updatedAt: this.now(), values: patch ? validateRecordValues({ ...prior.values, ...patch }, this.state.profile) : prior.values, archived: archived ?? prior.archived }; // A losing writer must not reserve this logical revision forever.
+      const key = `record/${id}/${record.revision}-${this.id()}`;
       await this.publish([{ key, value: { record, previousKey: reference.key } }], index => ({ ...index, records: { ...index.records, [id]: { key, revision: record.revision, profileId: record.profileId } } }), archived === undefined ? "record.edit" : archived ? "record.archive" : "record.restore", id, `记录版本${prior.revision}→${record.revision}，原件保持不变`); return record; });
   }
   editRecord(id: string, patch: Record<string, RecordValue>, expectedRevision?: number) { return this.reviseRecord(id, patch, undefined, expectedRevision); }
   archiveRecord(id: string, expectedRevision?: number) { return this.reviseRecord(id, undefined, true, expectedRevision); }
   restoreRecord(id: string, expectedRevision?: number) { return this.reviseRecord(id, undefined, false, expectedRevision); }
-  async getRecordHistory(id: string): Promise<EmployeeRecord[]> { const reference = this.index.records[id]; if (!reference) reject("RECORD_NOT_FOUND", "未找到记录"); let key: string | undefined = reference.key; const history: EmployeeRecord[] = []; const seen = new Set<string>(); while (key) { if (seen.has(key) || history.length > 10000) reject("STORE_CORRUPT", "记录历史链接无效"); seen.add(key); const version: RecordVersion = await this.repository.readObject(key); history.push(version.record); key = version.previousKey; } return history.reverse(); }
-  setCompanySettings(patch: Partial<CompanySettings>): Promise<void> { return this.action(async () => { const company = validateCompany({ ...this.state.company, ...patch }); const key = `company/${this.id()}`; await this.publish([{ key, value: { company, previousKey: this.index.companyKey } }], index => ({ ...index, companyKey: key }), "company.edit", "company", "更新公司要求"); }); }
+  async getRecordHistory(id: string): Promise<EmployeeRecord[]> { const reference = this.index.records[id]; if (!reference || reference.profileId !== this.state.profile.id) reject("RECORD_NOT_FOUND", "未找到当前岗位记录"); let key: string | undefined = reference.key; const history: EmployeeRecord[] = []; const seen = new Set<string>(); while (key) { if (seen.has(key) || history.length > 10000) reject("STORE_CORRUPT", "记录历史链接无效"); seen.add(key); const version: RecordVersion = await this.repository.readObject(key); if (version.record.id !== id || version.record.profileId !== reference.profileId) reject("STORE_CORRUPT", "记录历史归属无效"); history.push(version.record); key = version.previousKey; } return history.reverse(); }
+  setCompanySettings(patch: Partial<CompanySettings>): Promise<void> {
+    const expectedKey = this.index.companyKey;
+    return this.action(async () => {
+      if (this.index.companyKey !== expectedKey) reject("COMPANY_CONFLICT", "公司设置已变更，请核对后重新保存");
+      const company = validateCompany({ ...this.state.company, ...patch }); const key = `company/${this.id()}`; await this.publish([{ key, value: { company, previousKey: this.index.companyKey } }], index => ({ ...index, companyKey: key }), "company.edit", "company", "更新公司要求"); }); }
   private requireUnlocked(index = this.index) { if (!this.unlockedGuardKey || this.unlockedGuardKey !== index.guardKey) reject("DEVELOPER_LOCKED", "请先输入开发者密码"); }
   setupPassword(password: string): Promise<void> { return this.action(async () => { checkPassword(password); if (this.index.guardKey) this.requireUnlocked(); const salt = crypto.getRandomValues(new Uint8Array(16)); const guard: PasswordGuard = { version: 1, algorithm: "PBKDF2-SHA256", iterations: 210000, salt: hex(salt), digest: await passwordDigest(password, salt, 210000), ...(this.index.guardKey ? { previousKey: this.index.guardKey } : {}) }; const key = `guard/${this.id()}`; await this.publish([{ key, value: guard }], index => ({ ...index, guardKey: key }), "developer.password", "guard", "设置开发者配置访问密码"); this.unlockedGuardKey = key; }); }
   async unlock(password: string): Promise<boolean> { await this.refresh(); checkPassword(password); if (!this.index.guardKey) reject("PASSWORD_NOT_CONFIGURED", "请先设置开发者密码"); const key = this.index.guardKey; const guard = await this.repository.readObject<PasswordGuard>(key); if (guard.version !== 1 || guard.algorithm !== "PBKDF2-SHA256" || guard.iterations !== 210000 || !/^[a-f0-9]{64}$/.test(guard.digest)) reject("GUARD_CORRUPT", "开发者密码配置损坏"); const digest = await passwordDigest(password, decodeHex(guard.salt), guard.iterations); let difference = 0; for (let i = 0; i < digest.length; i++) difference |= digest.charCodeAt(i) ^ guard.digest.charCodeAt(i); if (difference) return false; if ((await this.repository.loadIndex()).guardKey !== key) reject("INDEX_CONFLICT", "密码配置已更新，请重试"); this.unlockedGuardKey = key; await this.refresh(); return true; }
   lock(): void { this.unlockedGuardKey = undefined; if (this.state) { this.state.developerUnlocked = false; this.emit(); } }
-  saveProfile(input: EmployeeProfile): Promise<void> { return this.action(async () => { this.requireUnlocked(); const profile = validateProfile(input); validateScopedCss(profile.ui.css);
+  saveProfile(input: EmployeeProfile): Promise<void> {
+    const expectedKey = this.index.profiles[input.id];
+    return this.action(async () => {
+    this.requireUnlocked();
+    if (this.index.profiles[input.id] !== expectedKey) reject("PROFILE_CONFLICT", "岗位配置已变更，请核对后重新保存");
+    const profile = validateProfile(input); validateScopedCss(profile.ui.css);
     const previousKey = this.index.profiles[profile.id]; if (previousKey) { const previous = (await this.repository.readObject<ProfileVersion>(previousKey)).profile; if (schemaIdentity(previous) !== schemaIdentity(profile) && Object.values(this.index.records).some(record => record.profileId === profile.id)) reject("SCHEMA_IN_USE", "已有记录的岗位不能更改字段结构，请使用新的岗位ID"); }
     const defaults = getDefaultPages(profile); const ids = new Set(defaults.pages.map(page => page.id)); const titles = new Set([defaults.dashboard.title.trim(), ...defaults.pages.map(page => page.title.trim())]);
     for (const saved of await this.savedPages()) if (saved.profileId === profile.id) { const page = validateHtmlPage(saved.definition, profile); if (ids.has(page.id) || titles.has(page.title.trim())) reject("PAGE_COLLISION", "岗位配置与已保存页面的ID或名称冲突"); ids.add(page.id); titles.add(page.title.trim()); }
@@ -140,7 +164,10 @@ export class EmployeeController {
     const definition = validateHtmlPage(proposal.definition, this.state.profile);
     if (this.state.pages.some(page => page.id === definition.id || page.title.trim() === definition.title.trim()) || definition.title.trim() === this.state.dashboard.title.trim()) reject("PAGE_COLLISION", "页面ID或名称已存在，请使用新名称");
     if (pages.length >= LIMITS.customPages || pages.filter(page => page.profileId === proposal.profileId).length >= LIMITS.customPagesPerProfile) reject("PAGE_LIMIT", "每个岗位最多20个自定义页面，全库最多100个");
-    const saved: EmployeeSavedPage = { ...proposal, definition, createdAt: this.now() }; const key = `page/${proposal.proposalId}`;
+    const key = `page/${proposal.proposalId}`;
+    const pending = await this.repository.findObject<EmployeeSavedPage>(key);
+    const createdAt = pending && Number.isFinite(Date.parse(pending.createdAt)) ? pending.createdAt : this.now();
+    const saved: EmployeeSavedPage = { ...proposal, definition, createdAt };
     await this.publish([{ key, value: saved }], index => {
       if (index.activeProfileId !== proposal.profileId || index.profiles[proposal.profileId] !== proposal.profileVersion) reject("PAGE_PROPOSAL_STALE", "岗位配置已变更，请重新生成页面提案");
       return { ...index, pages: [...(index.pages ?? []), key] };

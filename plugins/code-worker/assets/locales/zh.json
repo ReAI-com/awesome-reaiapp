@@ -5,6 +5,7 @@
     "back": "返回全局编排看板"
   },
   "tabs": {
+    "settings": "设置",
     "label": "代码编排视图",
     "board": "全局看板",
     "roles": "协作角色",
@@ -178,5 +179,13 @@
     "retained": "本地保留任务来源和备份摘要。原始交付、测试及合并记录请查看保存的 JSON。",
     "failed": "操作未完成。请重新打开任务并导出最新备份后再试。",
     "cleanupPending": "任务已归档；部分不可见证据文件清理失败，不影响活动任务。"
+  },
+  "pluginInfo": {
+    "version": "版本 {version}",
+    "viewNotes": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "aboutName": "关于{name}",
+    "retry": "未能打开浏览器。请重试或复制以下地址。",
+    "unavailable": "本版本暂无更新日志。"
   }
 }

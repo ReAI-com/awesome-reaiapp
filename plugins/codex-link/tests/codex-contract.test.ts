@@ -45,7 +45,11 @@ describe("Codex Link 0.5 Manifest", () => {
     expect(manifest.requires.hostCapabilities).toContain("system.folder-pick@1");
     expect(manifest.data.privateStores).toEqual([{ id: "thread-state", schemaVersion: 1 }]);
     expect(manifest.dataCompatibility.rollbackFloor).toBe("0.2.0");
-    expect(manifest.version).toBe("0.5.13");
+    expect(manifest.version).toBe("0.5.14");
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    expect(pkg.version).toBe(manifest.version);
+    expect(pkg.scripts.pack).toContain(`codex-link-${manifest.version}.reaiapp`);
+    expect(pkg.scripts["pack:submission"]).toContain(`codex-link-${manifest.version}-submission.reaiapp`);
     // 开放平台身份（2026-09-26 建品）：publisherId 是 Team ID、oauthAppId 是产品的公开
     // OAuth Client ID，与 submission.identity.json 逐字一致；Product ID 不进 Manifest。
     expect(manifest.publisherId).toBe("4d8a4ddb-2293-4b11-9ef4-3f24f117998c");

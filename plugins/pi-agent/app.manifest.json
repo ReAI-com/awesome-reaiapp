@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.pi-agent",
-  "version": "1.0.5-dev.2",
+  "version": "1.0.5-dev.3",
   "publisherId": "4d8a4ddb-2293-4b11-9ef4-3f24f117998c",
   "name": "Pi Agent",
   "description": "查看 Driver App 内 Pi Agent 的会话、能力与新会话模型设置",

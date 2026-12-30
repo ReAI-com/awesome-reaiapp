@@ -1,4 +1,4 @@
-import { message, type LocalizedText } from "./i18n";
+import { message, t, type LocalizedText } from "./i18n";
 import type { TaskRow } from "./codex-view";
 import { normalizeListedThreads } from "./thread-state";
 
@@ -32,6 +32,11 @@ export async function loadThreadPages(
     let payload: unknown;
     try {
       payload = await fetchPage(cursor);
+      const pageData = record(payload);
+      if ((!Array.isArray(pageData.data) && !Array.isArray(pageData.threads))
+        || (pageData.nextCursor != null && typeof pageData.nextCursor !== "string")) {
+        throw new Error(t("ui.invalidThreadPage"));
+      }
     } catch (cause) {
       if (page === 0) throw cause;
       warning = message("ui.m150");

@@ -1,6 +1,6 @@
 {
   "name": "reai-codex-app",
-  "version": "0.1.9-h08.1",
+  "version": "0.1.9-h08.2",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,7 +12,7 @@
     "build": "reai-app-i18n build .",
     "validate": "reai-app-i18n validate .",
     "test:contract": "reai-app contract-test . --host-api 1.19",
-    "pack": "reai-app-i18n pack . --out codex-app-0.1.9-h08.1.reaiapp"
+    "pack": "reai-app-i18n pack . --out codex-app-0.1.9-h08.2.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.0.0",

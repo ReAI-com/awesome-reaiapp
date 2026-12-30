@@ -1,6 +1,6 @@
 {
   "name": "reai-computer-app",
-  "version": "0.1.1-dev.1",
+  "version": "0.1.1-dev.2",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -13,9 +13,9 @@
     "build": "bun scripts/sync-release-notes.ts && reai-app-i18n build .",
     "validate": "reai-app-i18n validate .",
     "test:contract": "reai-app contract-test . --host-api 1.25",
-    "pack": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --out computer-0.1.1-dev.1.reaiapp",
+    "pack": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --out computer-0.1.1-dev.2.reaiapp",
     "check:submission": "reai-app-i18n submission check .",
-    "pack:submission": "bun scripts/sync-release-notes.ts && reai-app-i18n submission pack . --out computer-0.1.1-dev.1-submission.reaiapp"
+    "pack:submission": "bun scripts/sync-release-notes.ts && reai-app-i18n submission pack . --out computer-0.1.1-dev.2-submission.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.0.0",

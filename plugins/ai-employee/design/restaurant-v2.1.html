@@ -766,7 +766,7 @@ pre.raw{margin:0;padding:12px;border-radius:10px;background:var(--accent-soft);f
    sem：分析语义——分组字段 group、主要指标 metric 及聚合 agg、负责人字段 owner、指标单位 unit
    （金额类字段按金额格式化，不在文案里把工时、阅读量等称作「金额」）；启动时校验字段存在
    ═══════════════════════════════════════════════════════════════════ */
-const PLUGIN = { version: "0.2.0", hostVersion: '演示：未读取', company: '巴奴 · 虚构演示', appPrefix: 'restaurant.ai-employee' };
+const PLUGIN = { version: "0.2.1", hostVersion: '演示：未读取', company: '巴奴 · 虚构演示', appPrefix: 'restaurant.ai-employee' };
 const ADJUST_PREFILL = '我想要查看侧边栏增加一个……，我的要求是：';
 const DEV_PASSWORD = '0000';
 
@@ -3250,7 +3250,7 @@ drawerParts = function(sp) {
     const r = role(), group = RESTAURANT_THEMES.find(x => x.roleId === r.id);
     return {title:'需求覆盖与功能缺口',sub:'餐饮 v2.1 · 独立交互原型',body:`<div class="note warn">${ic('info')}<span>UI/UX 讨论版本；所有业务记录、候选、规则结果均为虚构预置。真实业务能力仍待实现。</span></div><div class="dr-sec"><h3>这次整合了什么</h3><ul class="restaurant-gap-list"><li>沿用 main v2 的资料复核、交付候选、签字回流、检查与 Agent 确认。</li><li>把 17 岗位原 83 看板归入 58 主题，保留 332 条原记录的字段、单位和来源。</li><li>增加输入变动复验、字段值历史与冻结快照；回流只存签字内容，不复制业务数量。</li><li>原页面、旧浏览器数据与插件版本均保留。新页只在内存运行，刷新重置。</li></ul></div><div class="dr-sec"><h3>${esc(r.name)} · 原看板去向</h3>${kv(group.themes.map(t => [t.title,esc(RESTAURANT_COVERAGE.filter(x => x.themeId === t.id && x.roleId === r.id).map(x=>x.oldTitle).join('、'))]))}</div><div class="dr-sec"><h3>仍需产品与业务确认</h3><ul class="restaurant-gap-list"><li>CAD：仅展示材料范围与审查问题，不出 CAD 图。</li><li>四位高层：职责、人设授权和资料权限待确认，不预设分管、不代言本人。</li><li>采购、库存、绩效、审批、招聘和法务采用演示口径，不做真实执行或自动决策。</li><li>未接模型、OCR、视频/称重识别、正式文件导出、Host、云流程或跨岗授权；没有真实通知与下单。</li><li>真实上传/粘贴只保留有界内存原件，不套用预置业务整理结果。</li><li>部门负责人/管理员/开发者是界面视角模拟，不能作为真实授权依据。</li></ul></div><div class="restaurant-compare"><a href="/design/paradigm-v2.html" target="_blank" rel="noopener">main v2</a><a href="/showcase.html#/" target="_blank" rel="noopener">原 17 岗位版</a><a href="/preview.html" target="_blank" rel="noopener">原始模板</a></div>`};
   }
-  if (sp.kind === 'changelog') return {title:'原型说明与插件版本',sub:`场景原型 v2.1 · 插件包 ${PLUGIN.version}`,body:'<p class="small">餐饮 v2.1 是新增独立页面，整合 17 个岗位及原 83 个看板，沿用 main v2 的交互骨架。此编号是原型场景编号；插件包仍为 0.2.0，未升级、未送审。</p><p class="tiny">旧 v1、main v2 和原 17 岗位页面保持原样。</p>'};
+  if (sp.kind === 'changelog') return {title:'原型说明与插件版本',sub:`场景原型 v2.1 · 插件包 ${PLUGIN.version}`,body:'<p class="small">餐饮 v2.1 是新增独立页面，整合 17 个岗位及原 83 个看板，沿用 main v2 的交互骨架。v2.1 是原型场景编号。插件包版本见上方，原型不随包分发。</p><p class="tiny">旧 v1、main v2 和原 17 岗位页面保持原样。</p>'};
   const result = restaurantDrawerParts(sp);
   if (sp.kind === 'rec') {
     const rec = recById(sp.id);

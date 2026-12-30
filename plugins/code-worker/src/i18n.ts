@@ -9,6 +9,7 @@ export function createI18n(initial: string) {
     return typeof value === "string" ? value : undefined;
   };
   return {
+    english: () => locale === "en",
     setLocale(value: string) { const next = value === "zh" ? "zh" : "en"; const changed = next !== locale; locale = next; return changed; },
     t(key: string, params: Record<string, unknown> = {}) {
       const value = lookup(locale === "zh" ? zh : en, key) ?? lookup(en, key);

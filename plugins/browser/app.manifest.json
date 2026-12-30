@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.browser",
-  "version": "1.0.5",
+  "version": "1.0.6-dev.1",
   "publisherId": "4d8a4ddb-2293-4b11-9ef4-3f24f117998c",
   "name": "浏览器",
   "description": "内置多标签浏览器：Agent 可以受控地打开网页、观察与点击，用户在半屏抽屉里全程可见",

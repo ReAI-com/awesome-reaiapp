@@ -20,11 +20,11 @@ Agent 会话使用版本化服务接口。界面不再提供工作目录选择�
 - 页面接入公开的 Surface 导航与布局，支持完整的返回和菜单；最低 Host API 为 1.25。
 - 设置中的云端模型只显示名称；语音列表的复制按钮在悬停或键盘聚焦时显示，触屏设备保持可见。
 
-此前候选增加了 PDF、XLSX 和 XLS 附件正文提取及对应的格式与大小防护，详见 [更新日志](CHANGELOG.md)。这些源码变化尚不代表平台批准、签名、已安装插件更新或商店发布。当前设置页的版本和关于入口尚未完成，要求见 [设置页与版本规范](../../docs/plugin-settings-and-release-notes-v1.md)。
+此前候选增加了 PDF、XLSX 和 XLS 附件正文提取及对应的格式与大小防护，详见 [更新日志](CHANGELOG.md)。这些源码变化尚不代表平台批准、签名、已安装插件更新或商店发布。候选版本在设置底部提供安装版本和关于入口，见 [设置页与版本规范](../../docs/plugin-settings-and-release-notes-v1.md)。
 
 ## 本地构建
 
-先在仓库的 `packages/` 目录安装冻结依赖，再在本目录执行：
+仓库已锁定平台依赖，在本目录执行以下命令。正式构建需当前候选版本的受审能力批准。
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
@@ -36,7 +36,7 @@ bun run test:contract
 bun run pack
 ```
 
-本目录依赖 `../../packages/` 中的 SDK 和工具。`prepare:documents` 从固定依赖生成 PDF 和表格 Worker、字符映射与字体资源，并保留第三方许可证。测试、构建和打包命令会执行该步骤。文档资源及生成 reader 属于可复现源码输入。构建生成的 `dist/`、`build-manifest.json` 和 `.reaiapp` 不提交到 Git。
+本目录依赖 `../../vendor/platform/` 中的 SDK 和工具。`prepare:documents` 从固定依赖生成 PDF 和表格 Worker、字符映射与字体资源，并保留第三方许可证。测试、构建和打包命令会执行该步骤。文档资源及生成 reader 属于可复现源码输入。构建生成的 `dist/`、`build-manifest.json` 和 `.reaiapp` 不提交到 Git。
 
 ## 提交检查
 

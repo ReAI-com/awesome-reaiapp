@@ -1,6 +1,6 @@
 {
   "name": "reai-codex-link",
-  "version": "0.5.13",
+  "version": "0.5.14",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,9 +12,9 @@
     "build": "reai-app-i18n build .",
     "validate": "reai-app-i18n validate .",
     "test:contract": "reai-app contract-test . --host-api 1.19",
-    "pack": "reai-app-i18n pack . --out codex-link-0.5.12.reaiapp",
+    "pack": "reai-app-i18n pack . --out codex-link-0.5.14.reaiapp",
     "check:submission": "reai-app-i18n submission check .",
-    "pack:submission": "reai-app-i18n submission pack . --out codex-link-0.5.12-submission.reaiapp"
+    "pack:submission": "reai-app-i18n submission pack . --out codex-link-0.5.14-submission.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.0.0",

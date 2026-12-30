@@ -54,3 +54,12 @@ describe("Codex App 线程列表分页", () => {
     expect(resolveText(result.warning!)).toContain("分页游标重复");
   });
 });
+
+test("格式损坏的分页不能当作成功的空列表或完整历史", async () => {
+  await expect(loadThreadPages(async () => ({ data: "bad" }))).rejects.toBeDefined();
+  const page = await loadThreadPages(async (cursor) => cursor ? { error: "invalid" } : {
+    data: [{ id: "first", cwd: "/work", updatedAt: 1 }], nextCursor: "broken",
+  });
+  expect(page.threads.map((row) => row.id)).toEqual(["first"]);
+  expect(page.warning).toBeDefined();
+});

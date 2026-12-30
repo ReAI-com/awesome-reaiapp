@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.example.ai-employee",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisherId": "example",
   "name": "AI 员工工作台",
   "description": "支持岗位 HTML 看板、资料整理与 Agent 对话的 AI 员工应用模板",

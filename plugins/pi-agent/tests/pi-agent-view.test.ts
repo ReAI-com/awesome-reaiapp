@@ -1,3 +1,4 @@
+import manifest from "../app.manifest.json";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
@@ -333,5 +334,24 @@ test("locale changes retain pending model choice and do not save it", () => {
   expect(root.textContent).toContain("Changes apply only to new sessions.");
   expect(root.querySelector(".vs-chip.ok")?.textContent).toBe("Signed in to Wainao · Model tiers: 2");
   expect(saved).toEqual([]);
+  view.destroy(); root.remove();
+});
+
+test("settings show installed bilingual release notes and a selectable fallback address", async () => {
+  const { root, view } = mountedWith(snapshot());
+  view.showSettings();
+  const info = root.querySelector<HTMLElement>(".plugin-info")!;
+  const version = info.querySelector<HTMLButtonElement>("[data-version]")!;
+  const about = info.querySelector<HTMLButtonElement>("[data-about]")!;
+  expect(version.nextElementSibling).toBe(about);
+  expect(version.textContent).toBe(`版本 ${manifest.version}`);
+  version.click();
+  expect(info.textContent).toContain("候选");
+  setLocale("en"); view.refreshLocale();
+  expect(version.textContent).toBe(`Version ${manifest.version}`);
+  expect(info.textContent).toContain("(candidate)");
+  expect(about.getAttribute("aria-label")).toContain("About ");
+  about.click();
+  expect(info.textContent).toContain(`https://open.reai.com/apps/${manifest.appId}`);
   view.destroy(); root.remove();
 });

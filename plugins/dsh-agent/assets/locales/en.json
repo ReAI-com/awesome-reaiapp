@@ -174,5 +174,13 @@
     "stopUnconfirmed": "The stop couldn't be confirmed. Press “Retry stop” before closing this page.",
     "retryStop": "Retry stop",
     "pendingUnknown": "The last request was interrupted before it was confirmed, so it's unknown whether it started. Check again (resubmits the original request; it may run again if the Host never received it or the plugin was disabled/re-authorized meanwhile), or press Stop to discard it (deletes this session, cancelling any running task)."
+  },
+  "pluginInfo": {
+    "version": "Version {version}",
+    "viewNotes": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "retry": "Could not open the browser. Try again or copy this address.",
+    "unavailable": "Release notes unavailable for this version."
   }
 }

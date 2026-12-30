@@ -1,4 +1,14 @@
 {
+  "settings": {
+    "title": "Settings",
+    "close": "Close",
+    "version": "Version",
+    "view": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "unavailable": "Could not open the plugin details. Retry or copy the address below.",
+    "missing": "No release notes are available for this version."
+  },
   "home": {
     "intro": "Agent web actions appear in a half-screen drawer; the engine allows https only.",
     "openBrowser": "Open Browser",

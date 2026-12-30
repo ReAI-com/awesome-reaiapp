@@ -1,6 +1,6 @@
 # AI 专利助手
 
-`com.example.ai-patent-assistant`，源码版本 `0.1.0`。这是开发 Demo，未送审、未签名、未上架。
+`com.example.ai-patent-assistant`，源码版本 `0.1.1`。这是开发 Demo，未送审、未签名、未上架。
 
 本插件按 [AI 员工范式](../../docs/ai-employee-pattern-v1.md) 由 `plugins/ai-employee` 的生成器产生，岗位为「AI 专利专员」。它把发明人材料、审查意见和专利文献整理成专利事项台账，用看板跟进九类专利工作。右侧的 Agent 按岗位要求协助挖掘专利点、起草交底书和申请文件、检索解读、对照分析、审查答复和政策简报。所有产出都是草稿，须由人复核。
 

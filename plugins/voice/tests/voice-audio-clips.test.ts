@@ -91,6 +91,14 @@ test("abort before finish cancels the range instead of issuing a clip", async ()
   await host.disable();
 });
 
+test("rejects clip metadata that is not f32-aligned before reading", async () => {
+  const { ctx } = fakeClips({});
+  const invalid = { sizeBytes: 3 } as Parameters<typeof readVoiceClipPcm>[1];
+  await expect(readVoiceClipPcm(ctx, invalid, { requestId: () => "bad-size" })).rejects.toMatchObject({
+    code: "AUDIO_RANGE_UNAVAILABLE",
+  });
+});
+
 test("reads a clip back as contiguous f32 PCM", async () => {
   const now = { value: 10_000 };
   const { host, ctx } = await setup(fixture(1_000, now));

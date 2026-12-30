@@ -283,6 +283,8 @@ describe("交互反馈与设置", () => {
     expect(start.disabled).toBe(true);
     expect(stop.disabled).toBe(false); // 紧急停止始终可用
     home.setVlmReady("text-default");
+    expect(start.disabled).toBe(true);
+    home.setEngineState({ stopped: false, heldButtons: [], trace: [] });
     expect(select.disabled).toBe(false);
     expect(start.disabled).toBe(false);
     expect(select.value).toBe("text-default");
@@ -391,4 +393,61 @@ describe("整插件语言联动（MockHost）", () => {
       await host.disable();
     }
   });
+});
+
+test("停止、引擎状态未知或模型保存期间均不能启动，确认恢复后才能继续", async () => {
+  let release!: () => void;
+  const parent = document.createElement("div");
+  const home = mountComputerHome(parent, handlers({ onSaveVlm: () => new Promise<void>(r => { release = r; }) }), INFO);
+  const start = parent.querySelector<HTMLButtonElement>(".cu-primary-btn")!;
+  const engine = { stopped: true, heldButtons: [], trace: [] };
+  home.setEngineState(engine);
+  home.setVlmReady("text-quality");
+  home.setTaskRunning(false);
+  expect(start.disabled).toBe(true);
+  home.setEngineState(null, "unavailable");
+  expect(start.disabled).toBe(true);
+  home.setEngineState({ ...engine, stopped: false });
+  expect(start.disabled).toBe(false);
+  const model = parent.querySelector("select")!;
+  model.value = "text-default";
+  model.dispatchEvent(new Event("change"));
+  expect(start.disabled).toBe(true);
+  release();
+  await Bun.sleep(0);
+  expect(start.disabled).toBe(false);
+  home.dispose();
+});
+
+test("宿主紧停命令同步当前页面，明确恢复后才重新启用启动按钮", async () => {
+  const { BRIDGE_GLOBAL_KEY } = await import("@reai/app-sdk/v1");
+  const g = globalThis as unknown as Record<symbol, unknown>;
+  const key = BRIDGE_GLOBAL_KEY as unknown as symbol;
+  const previous = g[key];
+  let stopped = false;
+  g[key] = { request: async (method: string) => {
+    if (method === "computer.stop") stopped = true;
+    if (method === "computer.resume") stopped = false;
+    return { accessibility: true, screenRecording: true, stopped, heldButtons: [], trace: [] };
+  } };
+  const root = document.createElement("div");
+  const host = new MockHost({ manifest, locale: "zh", loadApp: () => import("../src/app"), createRoot: () => root });
+  try {
+    await host.installAndEnable();
+    await host.openSurface("main");
+    await Bun.sleep(0);
+    const start = buttonByText(root, "开始任务")!;
+    expect(start.disabled).toBe(false);
+    await host.invokeCommand("com.reai.computer.stop");
+    await Bun.sleep(0);
+    expect(stopped).toBe(true);
+    expect(start.disabled).toBe(true);
+    buttonByText(root,"恢复操控")!.click();
+    await Bun.sleep(0);
+    expect(stopped).toBe(false);
+    expect(start.disabled).toBe(false);
+  } finally {
+    g[key] = previous;
+    await host.disable();
+  }
 });

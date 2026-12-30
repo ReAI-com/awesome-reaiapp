@@ -89,6 +89,7 @@
     "bridge": "Codex bridge 未注入（不在插件 surface 上下文里）",
     "cancelled": "操作已取消",
     "invalidPageBudget": "分页预算无效",
+    "threadStore": "本地会话记录版本未知或已经损坏。已保留原记录，暂时无法修改。",
     "desktopStore": "Desktop 观察存储格式未知或损坏，原值已保留",
     "desktopState": "Desktop 观察状态无效或超过存储预算",
     "retentionBudget": "Desktop 保护记录超过持久预算；已看身份、去重依据及未读、等待和运行记录未裁剪",
@@ -228,5 +229,14 @@
   },
   "history": {
     "loadMore": "加载更多会话"
+  },
+  "pluginInfo": {
+    "version": "版本 {version}",
+    "viewNotes": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "aboutName": "关于{name}",
+    "retry": "未能打开浏览器。请重试或复制以下地址。",
+    "unavailable": "本版本暂无更新日志。",
+    "settings": "设置"
   }
 }

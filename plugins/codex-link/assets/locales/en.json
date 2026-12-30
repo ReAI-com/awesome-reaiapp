@@ -89,6 +89,7 @@
     "bridge": "The Codex bridge is unavailable outside a plugin surface.",
     "cancelled": "Operation cancelled",
     "invalidPageBudget": "Invalid pagination budget.",
+    "threadStore": "The local conversation store is invalid or uses an unsupported version. Original data was preserved and edits are disabled.",
     "desktopStore": "Desktop observation storage has an unknown or corrupt format. The original data was preserved.",
     "desktopState": "Desktop observation state is invalid or exceeds its storage budget.",
     "retentionBudget": "Desktop retention records exceed the storage budget. Seen identities, deduplication evidence, and unseen, waiting and running records were preserved.",
@@ -228,5 +229,14 @@
   },
   "history": {
     "loadMore": "Load more conversations"
+  },
+  "pluginInfo": {
+    "version": "Version {version}",
+    "viewNotes": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "retry": "Could not open the browser. Try again or copy this address.",
+    "unavailable": "Release notes unavailable for this version.",
+    "settings": "Settings"
   }
 }

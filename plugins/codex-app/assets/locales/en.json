@@ -159,6 +159,7 @@
     "m147": "Conversation context compacted",
     "m148": "Waiting",
     "m149": "Web search",
+    "invalidThreadPage": "Invalid task list. Refresh and try again.",
     "m150": "Could not load later task pages. Only loaded tasks are shown.",
     "m151": "Codex returned a repeated page cursor. Only loaded tasks are shown.",
     "m152": "Codex reported this Skill as available",
@@ -228,5 +229,13 @@
     "chat": "Chat",
     "plan": "Plan",
     "yolo": "Auto"
+  },
+  "pluginInfo": {
+    "version": "Version {version}",
+    "viewNotes": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "retry": "Could not open the browser. Try again or copy this address.",
+    "unavailable": "Release notes unavailable for this version."
   }
 }

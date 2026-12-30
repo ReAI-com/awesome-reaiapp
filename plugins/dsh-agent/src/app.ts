@@ -104,6 +104,7 @@ export default defineApp({
           onAvailabilityChange: () => { if (currentPage === "main") navigation.publish(null); },
         });
         view = mountDshObserverView(folder.mainHost, snapshot, {
+          surfaces: ctx.surfaces,
           refresh,
           sessionDetail: (sessionId) => ctx.dshObserver.sessionDetail(sessionId),
           historyPage: (sessionId, cursor, limit) =>

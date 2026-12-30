@@ -1,6 +1,6 @@
 {
   "name": "reai-podcast-app",
-  "version": "1.0.1-dev.2",
+  "version": "1.0.1-dev.3",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,7 +12,7 @@
     "build": "reai-app-i18n build .",
     "validate": "reai-app-i18n validate .",
     "test:contract": "reai-app contract-test . --host-api 1.19",
-    "pack": "reai-app-i18n pack . --out podcast-1.0.1-dev.2.reaiapp"
+    "pack": "reai-app-i18n pack . --out podcast-1.0.1-dev.3.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.0.0",

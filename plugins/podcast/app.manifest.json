@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.podcast",
-  "version": "1.0.1-dev.2",
+  "version": "1.0.1-dev.3",
   "publisherId": "reai",
   "name": "AI Podcast",
   "description": "把你关注的来源做成一档只给你听的播客（静态演示界面）",

@@ -1195,7 +1195,7 @@ export function parseLocalThreadState(raw: unknown): {
     return { state };
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message : String(cause);
-    return { state: emptyLocalThreadState(), warning: `thread-state 已损坏，已安全回空：${detail}` };
+    return { state: emptyLocalThreadState(), warning: `thread-state 格式未知或已损坏，原值已保留：${detail}` };
   }
 }
 

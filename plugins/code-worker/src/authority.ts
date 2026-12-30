@@ -98,10 +98,11 @@ export function createAuthority(store: KeyValueStore, planned: () => Promise<{ d
     return next;
   }
   async function read(signal?: AbortSignal): Promise<Board> {
-    live(signal); const feed = await planned(); live(signal);
-    if (!object(feed) || !Array.isArray(feed.demands)) error("SCHEMA", "Planned feed contains invalid data");
     for (let n = 0; n < 8; n++) {
-      const old = await load(); live(signal);
+      // Bind each feed read to the board revision it started from. A CAS retry needs a new feed too.
+      live(signal); const old = await load(); live(signal);
+      const feed = await planned(); live(signal);
+      if (!object(feed) || !Array.isArray(feed.demands)) error("SCHEMA", "Planned feed contains invalid data");
       if (feed.demands.some(d => !object(d) || !str(d.id) || !str(d.title) || !str(d.body) || d.status !== "planned") || new Set(feed.demands.map(d => d.id)).size !== feed.demands.length) error("SCHEMA", "Invalid planned demand snapshot");
       const next = admitPlanned(old, feed.demands);
       if (next.revision === old.revision) return old;

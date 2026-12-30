@@ -13,6 +13,7 @@ const empty = { tabs: [], activeTabId: null, agentTabId: null };
 
 async function mount(request: (method: string, params: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>) {
   let mountHandler: ((surface: SurfaceHandle) => unknown) | undefined;
+  let intentListener: ((intent: unknown) => void) | undefined;
   let environmentListener: ((value: { developerMode: boolean }) => void) | undefined;
   const ctx = {
     commands: { register: () => undefined },
@@ -24,8 +25,8 @@ async function mount(request: (method: string, params: unknown, options?: { sign
   await app.activate!(ctx);
   globalBridge[BRIDGE_GLOBAL_KEY] = { request };
   const root = document.createElement("div"); document.body.append(root);
-  const cleanup = await mountHandler!({ root, ready: () => undefined, fail: (e: unknown) => { throw e; }, onIntent: () => () => undefined } as unknown as SurfaceHandle);
-  return { root, cleanup: cleanup as () => void, environment: (developerMode: boolean) => environmentListener?.({ developerMode }) };
+  const cleanup = await mountHandler!({ root, ready: () => undefined, fail: (e: unknown) => { throw e; }, onIntent: (listener: typeof intentListener) => { intentListener = listener; return () => { intentListener = undefined; }; } } as unknown as SurfaceHandle);
+  return { root, changed: () => intentListener?.({ source: "host.browser", type: "state-changed" }), cleanup: cleanup as () => void, environment: (developerMode: boolean) => environmentListener?.({ developerMode }) };
 }
 
 test("bridge 缺失返回带稳定代码的 AppError", async () => {
@@ -121,4 +122,46 @@ test("卸载取消在途操作，迟到结果不再写 DOM", async () => {
   globalBridge[BRIDGE_GLOBAL_KEY] = { request: async (_method: string, _params: unknown, options?: { signal?: AbortSignal }) => { seen = options?.signal; return {}; } };
   expect(await command!({ signal: controller.signal })).toEqual({ status: "ok" });
   expect(seen).toBe(controller.signal);
+});
+
+test("操作失败后 Host 推送仍刷新标签，但只有用户刷新才清除错误", async () => {
+  let calls = 0;
+  const view = await mount(async method => {
+    if (method !== "browser.state") throw new Error("ENGINE_TIMEOUT");
+    calls++;
+    return { ...empty, tabs: [{ tabId: 1, title: "Tab " + calls, url: "", loading: false, openedByAgent: false }] };
+  });
+  await tick();
+  view.root.querySelector<HTMLButtonElement>(".rb-btn.primary")!.click();
+  view.changed();
+  await tick();
+  expect(view.root.querySelector(".rb-tab-title")?.textContent).toBe("Tab 2");
+  expect(view.root.querySelector(".rb-status")?.textContent).toContain("超时");
+  view.changed();
+  await tick();
+  expect(view.root.querySelector(".rb-tab-title")?.textContent).toBe("Tab 3");
+  expect(view.root.querySelector(".rb-status")?.textContent).toContain("超时");
+  view.root.querySelector<HTMLButtonElement>(".rb-refresh")!.click();
+  await tick();
+  expect(view.root.querySelector(".rb-status")?.textContent).toBe("");
+  view.cleanup();
+});
+
+test("没有系统外链能力时，关于入口通过受管浏览器打开本插件详情", async () => {
+  const calls: Array<[string, unknown]> = [];
+  const view = await mount(async (method, params) => {
+    if (method === "browser.state") return empty;
+    calls.push([method, params]);
+    return {};
+  });
+  await tick();
+  view.root.querySelector<HTMLButtonElement>(".plugin-settings-open")!.click();
+  view.root.querySelector<HTMLButtonElement>("[data-about]")!.click();
+  await tick();
+  expect(calls).toEqual([
+    ["browser.tab.new", { url: "https://open.reai.com/apps/com.reai.browser" }],
+    ["browser.panel.open", {}],
+  ]);
+  expect(view.root.querySelector<HTMLDialogElement>("dialog")!.open).toBe(false);
+  view.cleanup();
 });

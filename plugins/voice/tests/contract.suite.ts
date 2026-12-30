@@ -280,6 +280,17 @@ export default configuredVoiceSuite({
   },
   scenarios: [
     {
+      name: "设置可展开当前安装版本的日志",
+      async run({ host }) {
+        const root = await openSettings(host, "release-notes");
+        const log = root?.querySelector<HTMLButtonElement>(".plugin-info button");
+        if (!log?.textContent?.includes(manifest.version)) throw new Error("Missing installed version");
+        log.click();
+        const notes = root?.querySelector<HTMLElement>(".plugin-info div");
+        if (!notes || notes.hidden || !notes.textContent?.startsWith(manifest.version)) throw new Error("Missing current notes");
+      },
+    },
+    {
       name: "自动当日总结失败的退避写入私有 KV，Runtime 重建后一小时内不重试",
       async run({ host }) {
         await enableAutomaticSummary(host, "contract-digest-backoff-settings");

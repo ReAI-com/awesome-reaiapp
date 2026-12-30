@@ -139,19 +139,20 @@ const ROLES = new Set<FolderMessage["role"]>(["user", "assistant", "notice", "er
 const isTurnRef = (value: unknown): value is AgentTurnRef => !!value && typeof value === "object"
   && typeof (value as AgentTurnRef).sessionId === "string" && typeof (value as AgentTurnRef).turnId === "string";
 
-/** 读回的记录逐字段校验；任何不符都按“没有记录”处理。 */
+/** 读回的记录逐字段校验，格式未知时由恢复流程保护原值。 */
 function parseStored(value: unknown): StoredConversation | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Partial<StoredConversation>;
   if (record.v !== 2 || typeof record.grantRef !== "string" || typeof record.sessionId !== "string") return null;
   if (!record.mode || !MODES_SET.has(record.mode)) return null;
   const turn = record.turn === null || record.turn === undefined ? null : isTurnRef(record.turn) ? record.turn : undefined;
-  if (turn === undefined) return null;
+  if (turn === undefined || (turn && (turn.sessionId !== record.sessionId || !turn.turnId))) return null;
   const pending = record.pending && typeof record.pending === "object"
     && typeof record.pending.idempotencyKey === "string" && typeof record.pending.text === "string"
     // 读回的 pending 一律视为“可能已受理”：dispatched=true 的写入可能没落盘而 Host 已受理，
     // 持久化的 false 不能证明没发出。只有当前页内存里的请求才能证明从未提交。
     ? { idempotencyKey: record.pending.idempotencyKey, text: record.pending.text, dispatched: true } : null;
+  if (record.pending != null && !pending) return null;
   const messages = Array.isArray(record.messages) ? record.messages.filter((item): item is FolderMessage =>
     !!item && typeof item === "object" && ROLES.has((item as FolderMessage).role) && typeof (item as FolderMessage).text === "string")
     .slice(-MAX_STORED_MESSAGES).map((item) => ({ role: item.role, text: item.text.slice(0, MAX_STORED_TEXT) })) : [];
@@ -330,11 +331,17 @@ export class FolderTaskController {
       return;
     }
     this.restoring = false;
-    if (this.state.restoreFailed) this.patch({ restoreFailed: false });
-    const stored = parseStored(raw);
     // 读取期间页面已被重置、卸载或重新探测：迟到的记录不得覆盖新状态。
-    if (!stored || this.disposed || probe !== this.probeGeneration || generation !== this.generation
+    if (this.disposed || probe !== this.probeGeneration || generation !== this.generation
       || this.sessionId || this.state.running || this.state.stalled) { this.patch({}); return; }
+    const stored = parseStored(raw);
+    if (raw != null && !stored) {
+      this.restored = false;
+      this.patch({ restoreFailed: true });
+      return;
+    }
+    this.patch({ restoreFailed: false });
+    if (!stored) return;
     const root = this.state.roots.find((item) => item.resource.grantRef === stored.grantRef);
     this.sessionId = stored.sessionId;
     this.turn = stored.turn;

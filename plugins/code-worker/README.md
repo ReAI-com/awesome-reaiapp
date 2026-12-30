@@ -1,14 +1,14 @@
 # AI 代码编排
 
-独立 ReAI 插件候选 `com.reai.code-worker` 0.2.1。沿用已验收的全局看板、子任务详情、协作角色、Agent 投影和使用 Skill 界面。业务源码在本目录，Host 只提供公开存储、Service 和本机网关。
+独立 ReAI 插件候选 `com.reai.code-worker` 0.2.2。沿用已验收的全局看板、子任务详情、协作角色、Agent 投影和使用 Skill 界面。业务源码在本目录，Host 只提供公开存储、Service 和本机网关。
 
 ## 上架提交身份
 
-**当前上架表单的版本填写 `0.2.1`，与最终包完全一致，不要沿用 `1.0.0` 默认值。** 填表后运行 `bun run check:submission --form-version <表单实际版本>` 核对；需要同时验包时添加 `--package <最终包路径>`。表单版本校验通过不等于平台审核通过。
+**当前上架表单的版本填写 `0.2.2`，与最终包完全一致，不要沿用 `1.0.0` 默认值。** 填表后运行 `bun run check:submission --form-version <表单实际版本>` 核对；需要同时验包时添加 `--package <最终包路径>`。表单版本校验通过不等于平台审核通过。
 
 当前 Open Platform 产品为 **KanBan**。已按用户提供的信息绑定团队发布者和 OAuth Client，精确值保存在 `submission.identity.json`；Manifest 的 `publisherId` / `oauthAppId` 必须与其一致。Product ID 留在提交配置，不添加到 Manifest。新 PNG 图标随包交付，可编辑源文件在 `design/icon.svg`，平台 / 架构 targets 保持原合同。
 
-在本仓库的插件目录执行 `bun run pack:submission`，会生成 `code-worker-0.2.1-submission.reaiapp` 和同名 `.submission.json`，执行身份检查、两次构建和最终包资源复验。只检查源用 `bun run check:submission`。普通 `pack` 保持独立 tarball 构建兼容；上架交付用 `pack:submission`。完整约定见 [插件上架打包与提交规范](../../platform-docs/plugin-submission-v1.md)。当前为同版本未审核候选的元数据修正，不表示已经上传、付费提交、审核通过或发布。
+在本仓库的插件目录执行 `bun run pack:submission`，会生成 `code-worker-0.2.2-submission.reaiapp` 和同名 `.submission.json`，执行身份检查、两次构建和最终包资源复验。只检查源用 `bun run check:submission`。普通 `pack` 保持独立 tarball 构建兼容；上架交付用 `pack:submission`。完整约定见 [插件上架打包与提交规范](../../platform-docs/plugin-submission-v1.md)。当前为未审核的源码候选，不表示已经上传、付费提交、审核通过或发布。
 
 ## 本地运行与验证
 

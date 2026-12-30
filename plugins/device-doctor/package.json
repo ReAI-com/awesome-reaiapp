@@ -1,6 +1,6 @@
 {
   "name": "reai-device-doctor",
-  "version": "1.0.2",
+  "version": "1.0.3-dev.1",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,7 +12,7 @@
     "build": "reai-app build .",
     "validate": "reai-app validate .",
     "test:contract": "reai-app contract-test . --host-api 1.3",
-    "pack": "reai-app pack . --out device-doctor-1.0.2.reaiapp"
+    "pack": "reai-app pack . --out device-doctor-1.0.3-dev.1.reaiapp"
   },
   "devDependencies": {
     "@reai/agent-ui": "file:../../vendor/platform/4ed2325a750e/packs/agent-ui.tgz",
