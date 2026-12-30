@@ -1,12 +1,12 @@
 # 浏览器
 
-ReAI 插件 `com.reai.browser`。当前源码版本为 `1.0.5`。受管多标签浏览器。Agent 通过 Host 的浏览器接口打开、观察和操作网页。用户可以在抽屉中查看操作过程。
+ReAI 插件 `com.reai.browser`。当前源码版本为 `1.0.6-dev.1`。受管多标签浏览器。Agent 通过 Host 的浏览器接口打开、观察和操作网页。用户可以在抽屉中查看操作过程。
 
 语言资源位于 `assets/locales/`。运行时和元数据的语言覆盖见 [I18N.md](I18N.md)。
 
 ## 本地构建
 
-先在仓库的 `packages/` 目录安装冻结依赖，再在本目录执行：
+在本目录安装冻结依赖并验证：
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
@@ -18,7 +18,7 @@ bun run test:contract
 bun run pack
 ```
 
-本目录依赖 `../../packages/` 中的 SDK 和工具。构建会重新生成 `dist/`、`build-manifest.json` 和 `.reaiapp`，这些产物不提交到 Git。
+本目录依赖 `../../vendor/platform/` 中的 SDK 和工具。构建会重新生成 `dist/`、`build-manifest.json` 和 `.reaiapp`，这些产物不提交到 Git。
 
 ## 提交检查
 

@@ -1,3 +1,4 @@
+import { createPluginInfo, type PluginSurfaces } from "./plugin-info";
 import { t, currentLocale, updateLocalizedMarkup } from "./i18n";
 import type {
   PiManagementModel,
@@ -9,6 +10,7 @@ import type {
 } from "@reai/app-sdk/v1";
 
 export interface PiAgentViewActions {
+  surfaces?: PluginSurfaces;
   onRefresh(): Promise<void>;
   onSelect(sessionId: string): Promise<PiManagementSessionDetail>;
   onSaveSettings(settings: PiManagementSettings): Promise<void>;
@@ -119,6 +121,7 @@ export function mountPiAgentView(
   initialModels: ModelPayload,
   actions: PiAgentViewActions,
 ): PiAgentView {
+  const pluginInfo = createPluginInfo(t, () => currentLocale() === "en-US", actions.surfaces);
   let snapshot = initialSnapshot;
   let models = initialModels;
   let page: Page = "main";
@@ -424,6 +427,7 @@ export function mountPiAgentView(
           <div class="vs-note after-card">${esc(t("ui.m017"))}</div>
         </div>
         ${models.loggedIn ? "" : `<div class="pas-note">${esc(t("ui.m007"))}</div>`}
+        <div data-info-slot></div>
       </div>
     </div>`;
   };
@@ -533,6 +537,7 @@ export function mountPiAgentView(
     if (page === "settings") {
       if (localeOnly) updateLocalizedMarkup(root, renderSettingsHtml());
       else { root.innerHTML = renderSettingsHtml(); bindSettings(); }
+      pluginInfo(root.querySelector<HTMLElement>("[data-info-slot]")!);
       return;
     }
     if (localeOnly) {

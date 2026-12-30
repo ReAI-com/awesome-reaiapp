@@ -44,7 +44,8 @@ export default defineApp({
       };
       const stopIntent = surface.onIntent(applyIntent);
       try {
-        view = mountPodcastView(surface.root);
+        const surfaces = ctx.surfaces as typeof ctx.surfaces & { openExternal?(url: string): Promise<void> };
+        view = mountPodcastView(surface.root, surfaces.openExternal?.bind(surfaces));
         applyIntent(surface.initialIntent);
         surface.ready();
       } catch (cause) {

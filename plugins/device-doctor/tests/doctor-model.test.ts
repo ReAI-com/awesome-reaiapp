@@ -219,3 +219,33 @@ test("settle 时残留的启动引导卡被清掉", () => {
   snapshot = reduceEvent(snapshot, { type: "turn.settled", ok: true });
   expect(streamOf(snapshot).filter((item) => item.k === "work")).toHaveLength(0);
 });
+
+test("同名工具乱序完成，按调用 ID 关闭正确的工作卡，不改旧快照", () => {
+  const first = reduceEvent(createDoctorSnapshot(), { type: "tool.start", toolName: "recent_logs", callId: "one" });
+  const both = reduceEvent(first, { type: "tool.start", toolName: "recent_logs", callId: "two" });
+  const done = reduceEvent(both, { type: "tool.end", toolName: "recent_logs", callId: "one", isError: false });
+  expect(first.workStarts.size).toBe(1);
+  expect(both.workStarts.size).toBe(2);
+  const works = done.agent.stream.filter(item => item.k === "work");
+  expect(works[0].open).toBeUndefined();
+  expect(works[1].open).toBe("open");
+  expect([...done.workCalls.values()]).toEqual(["two"]);
+  const settled = settleWithAnswer(done, "检查结束");
+  expect(settled.agent.stream.filter(item => item.k === "work" && item.open)).toHaveLength(0);
+  expect(settled.workCalls.size).toBe(0);
+  expect(settled.workStarts.size).toBe(0);
+});
+
+test("没有调用 ID 时，迟到的其他工具事件不能关掉当前工具", () => {
+  const current = reduceEvent(createDoctorSnapshot(), { type: "tool.start", toolName: "device_status" });
+  const late = reduceEvent(current, { type: "tool.end", toolName: "recent_logs", isError: false });
+  expect(late.agent.stream[0]).toMatchObject({open:"open"});
+});
+
+test("多段回复的末段丢块，只补末段，不重复已经显示的前文", () => {
+  let snapshot = reduceEvent(createDoctorSnapshot(), {type:"turn.started"});
+  snapshot = reduceEvent(snapshot, {type:"message",text:"第一段。"});
+  snapshot = reduceEvent(snapshot, {type:"message",text:"第二"});
+  const settled = settleWithAnswer(snapshot, "第一段。第二段。");
+  expect(settled.agent.stream.filter(item => item.k === "msg").map(item => item.text)).toEqual(["第一段。", "第二段。"]);
+});

@@ -272,7 +272,7 @@ export function mountComputerHome(
   traceRefresh.addEventListener("click", () => runPending("trace", handlers.onRefreshTrace));
   startBtn.addEventListener("click", () => {
     const task = taskInput.value.trim();
-    if (!task || running || !configReady) return;
+    if (!task || startBtn.disabled) return;
     handlers.onStartTask(task);
   });
   abortBtn.addEventListener("click", () => handlers.onAbortTask());
@@ -282,6 +282,7 @@ export function mountComputerHome(
     const previous = vlmEffective;
     if (next === previous) return;
     vlmSaving = true;
+    applyTaskAvailability();
     aliasSelect.disabled = true;
     setAliasState({ key: "model.saving" });
     handlers
@@ -297,6 +298,7 @@ export function mountComputerHome(
       })
       .finally(() => {
         vlmSaving = false;
+        applyTaskAvailability();
         aliasSelect.disabled = false;
       });
   });
@@ -318,10 +320,16 @@ export function mountComputerHome(
     aliasStatus.textContent = aliasState ? t(aliasState.key, aliasState.params?.()) : "";
   }
 
+  function applyTaskAvailability() {
+    startBtn.disabled = running || !configReady || vlmSaving || engine.state?.stopped !== false ||
+      pending.has("stop") || pending.has("resume");
+  }
+
   function applyPending() {
+    applyTaskAvailability();
     stopBtn.disabled = pending.has("stop");
     stopBtn.textContent = t(pending.has("stop") ? "stop.pending" : "stop.button");
-    resumeBtn.disabled = pending.has("resume");
+    resumeBtn.disabled = pending.has("resume") || pending.has("stop");
     resumeBtn.textContent = t(pending.has("resume") ? "stop.resumePending" : "stop.resume");
     permAccessibility.button.disabled = pending.has("accessibility");
     permAccessibility.button.textContent = t(
@@ -348,6 +356,7 @@ export function mountComputerHome(
   }
 
   function renderEngine() {
+    applyTaskAvailability();
     stoppedBanner.hidden = !(engine.state?.stopped ?? false);
     traceList.replaceChildren();
     if (engine.error) {
@@ -514,7 +523,7 @@ export function mountComputerHome(
     },
     setTaskRunning(next) {
       running = next;
-      startBtn.disabled = next || !configReady;
+      applyTaskAvailability();
       abortBtn.disabled = !next;
       stopProgressTimer();
       if (next) {
@@ -548,7 +557,7 @@ export function mountComputerHome(
       vlmEffective = modelAlias;
       aliasSelect.value = modelAlias;
       aliasSelect.disabled = false;
-      startBtn.disabled = running;
+      applyTaskAvailability();
     },
     setNotice(next) {
       currentNotice = next;

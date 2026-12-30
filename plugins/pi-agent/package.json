@@ -1,6 +1,6 @@
 {
   "name": "reai-pi-agent-manager",
-  "version": "1.0.5-dev.2",
+  "version": "1.0.5-dev.3",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,9 +12,9 @@
     "build": "reai-app-i18n build .",
     "validate": "reai-app-i18n validate .",
     "test:contract": "reai-app contract-test . --host-api 1.25",
-    "pack": "reai-app-i18n pack . --out pi-agent-1.0.5-dev.2.reaiapp",
+    "pack": "reai-app-i18n pack . --out pi-agent-1.0.5-dev.3.reaiapp",
     "check:submission": "reai-app-i18n submission check .",
-    "pack:submission": "reai-app-i18n submission pack . --out pi-agent-1.0.5-dev.2-submission.reaiapp"
+    "pack:submission": "reai-app-i18n submission pack . --out pi-agent-1.0.5-dev.3-submission.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.0.0",

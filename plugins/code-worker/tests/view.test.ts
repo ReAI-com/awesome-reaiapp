@@ -1,3 +1,4 @@
+import manifest from "../app.manifest.json";
 import { afterEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { mountCodeWorker, type Connection } from "../src/view";
@@ -99,4 +100,22 @@ test("unmount during save ignores late completion and cleans every owned element
   root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   view.destroy(); finish(); await Promise.resolve(); view.destroy();
   expect(root.childNodes.length).toBe(0);
+});
+
+test("settings show installed bilingual release notes and a selectable fallback address", async () => {
+  const { root, view, click } = mount({ state: "unavailable" });
+  click('[data-tab="settings"]');
+  const info = root.querySelector<HTMLElement>(".plugin-info")!;
+  const version = info.querySelector<HTMLButtonElement>("[data-version]")!;
+  const about = info.querySelector<HTMLButtonElement>("[data-about]")!;
+  expect(version.nextElementSibling).toBe(about);
+  expect(version.textContent).toBe(`版本 ${manifest.version}`);
+  version.click();
+  expect(info.textContent).toContain("候选");
+  view.setLocale("en");
+  expect(version.textContent).toBe(`Version ${manifest.version}`);
+  expect(info.textContent).toContain("(candidate)");
+  expect(about.getAttribute("aria-label")).toContain("About ");
+  about.click();
+  expect(info.textContent).toContain(`https://open.reai.com/apps/${manifest.appId}`);
 });

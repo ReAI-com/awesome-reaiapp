@@ -229,6 +229,7 @@ function mountCodexApp(ctx: AppContext, surface: SurfaceHandle<CodexIntent>) {
   };
 
   const ui = mountCodexView(surface.root, initialState, {
+    surfaces: ctx.surfaces,
     onSelectTask: (taskId) => {
       if (taskId === selectedId && selectedDetailId === taskId) return;
       selectedId = taskId;

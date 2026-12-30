@@ -110,6 +110,7 @@ export default defineApp({
           onAvailabilityChange: () => { if (currentPage === "main") navigation.publish(null); },
         });
         view = mountPiAgentView(folder.mainHost, snapshot, models, {
+          surfaces: ctx.surfaces,
           onRefresh: load,
           onSelect: (sessionId) => ctx.piManagement.session(sessionId),
           onSaveSettings: save,

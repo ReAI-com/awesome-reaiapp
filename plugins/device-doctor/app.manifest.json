@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.device-doctor",
-  "version": "1.0.2",
+  "version": "1.0.3-dev.1",
   "publisherId": "reai",
   "name": "设备诊断助手",
   "description": "本地 agent 内核的第一个消费者：只读查看设备与权限状态，回答「键盘为什么不工作」",

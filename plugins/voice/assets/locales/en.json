@@ -1,4 +1,13 @@
 {
+  "pluginInfo": {
+    "currentNotes": "Invalid audio lengths are rejected before reading the recording. You can now find release notes and plugin details in Settings.",
+    "version": "Version {version}",
+    "show": "View release notes for version {version}",
+    "about": "About this plugin",
+    "failed": "Unable to open the details. Retry or copy the address.",
+    "settings": "Settings",
+    "missing": "Release notes are unavailable for this version."
+  },
   "errors": {
     "conversationOpen": {
       "sourceStale": "The current task source for this conversation could not be confirmed. Its seen state was not updated. Reopen Voice and retry.",

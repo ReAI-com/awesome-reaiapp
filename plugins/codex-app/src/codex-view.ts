@@ -1,3 +1,4 @@
+import { createPluginInfo, type PluginSurfaces } from "./plugin-info";
 import { t, message, resolveText, setLocale, currentLocale, patchLocalizedContent, type LocalizedText } from "./i18n";
 // Codex App 视图层：只认状态与回调，不 import SDK。
 // 结构、文案、间距全部对照设计稿 design/VoiceType_UI_Designs.html 的
@@ -161,6 +162,7 @@ export interface CxaViewState {
 }
 
 export interface CxaViewHandlers {
+  surfaces?: PluginSurfaces;
   onSelectTask(taskId: string): void;
   onNewWork(): void;
   onSend(text: string): Promise<void>;
@@ -260,6 +262,7 @@ export function mountCodexView(
   handlers: CxaViewHandlers,
 ): CxaView {
   let disposed = false;
+  const pluginInfo = createPluginInfo(t, () => currentLocale() === "en-US", handlers.surfaces);
   let localizing = false;
   let toastMessage: LocalizedText = "";
   const state: CxaViewState = { ...initialState };
@@ -1212,6 +1215,9 @@ export function mountCodexView(
       }
       accountGroup.append(accountLabel, accountCard);
       body.append(accountGroup);
+      const infoSlot = el("div");
+      body.append(infoSlot);
+      pluginInfo(localizing ? undefined : infoSlot);
     } finally { if (localizing) patchLocalizedContent(originalBody, body); }
   }
 

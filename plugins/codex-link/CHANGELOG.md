@@ -1,5 +1,21 @@
 # Codex Link 更新日志
 
+## 0.5.14
+
+### 保护本地对话状态（候选）
+
+- 修复多个已读标记同时保存时丢失或带入上一次失败修改的问题。写入成功后再更新本地状态。
+- 识别到损坏或无法识别的记录时保留原值，不再自动用空记录覆盖。
+- 打包文件名与实际安装版本保持一致。
+- 在设置底部查看当前安装版本的更新日志和插件详情。宿主无法打开浏览器时，可复制详情页地址。
+
+<!-- en -->
+
+### Protect local thread history (candidate)
+
+- Read markers are saved in order. Failed writes no longer affect later updates, and unknown records are preserved. The package filename now matches its version.
+- Open the release notes and plugin details from Settings. If the host cannot open a browser, copy the address shown.
+
 ## 0.5.13
 
 ### 支持 Windows 安装目标

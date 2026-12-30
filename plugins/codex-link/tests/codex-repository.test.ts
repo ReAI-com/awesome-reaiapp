@@ -297,3 +297,30 @@ describe("Codex Link 0.5 Repository", () => {
     ]);
   });
 });
+
+test("损坏或未来版本的本地会话数据在读取及后续标记时保持原样", async () => {
+  const store = new MemoryStore();
+  const original = { version: 2, managed: { sample: { cwd: "/work" } } };
+  store.values.set("state", original);
+  const repository = new CodexRepository(undefined, store);
+  await repository.loadLocalState();
+  expect(store.values.get("state")).toEqual(original);
+  await expect(repository.markSeen(THREAD_ID)).rejects.toBeDefined();
+  expect(store.values.get("state")).toEqual(original);
+});
+
+test("本地标记先持久化再更新，写入失败不串入下次并发修改", async () => {
+  const store = new MemoryStore();
+  const repository = new CodexRepository(undefined, store, { now: () => 123 });
+  let first = true;
+  const write = store.set.bind(store);
+  store.set = async (key, value) => {
+    if (first) { first = false; throw new Error("disk"); }
+    await write(key, value);
+  };
+  const [failed, saved] = await Promise.allSettled([repository.markSeen("first"), repository.markSeen("next")]);
+  expect(failed.status).toBe("rejected");
+  expect(saved.status).toBe("fulfilled");
+  expect(repository.localState.seenAtMs).toEqual({ next: 123 });
+  expect(store.values.get("state")).toEqual(repository.localState);
+});

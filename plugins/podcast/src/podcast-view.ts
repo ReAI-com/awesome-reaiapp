@@ -11,6 +11,7 @@
  * 也只建一次，render() 只复用并更新既有节点的文本/属性/类名——切语言与播放
  * tick 都不创建新节点，播放状态、进度与既有 timer 不受影响。
  */
+import { pluginInfo } from "./plugin-info";
 import { icon } from "./icons";
 import { POD, POD_SERIES, fmtT, type Episode } from "./data";
 import {
@@ -26,7 +27,7 @@ export interface PodcastView {
   dispose(): void;
 }
 
-export function mountPodcastView(root: HTMLElement): PodcastView {
+export function mountPodcastView(root: HTMLElement, openExternal?: (url: string) => Promise<void>): PodcastView {
   let disposed = false;
   const state = { ...POD };
   const episodes: Episode[] = [...POD_SERIES];
@@ -61,6 +62,8 @@ export function mountPodcastView(root: HTMLElement): PodcastView {
   const curTime = el("span", "pod-time");
   const bar = el("div", "pod-bar");
   bar.setAttribute("role", "slider");
+  // 进度条是可交互控件，键盘用户也应能在不依赖鼠标的情况下调整演示进度。
+  bar.tabIndex = 0;
   bindAttribute(bar, "aria-label", () => t("view.progressAria"));
   bar.setAttribute("aria-valuemin", "0");
   const fill = el("div", "pod-bar-fill");
@@ -119,7 +122,12 @@ export function mountPodcastView(root: HTMLElement): PodcastView {
     notesList.append(card);
   }
   notes.append(notesKickerRow, notesTitle, notesCopy, notesList);
-  main.append(notes);
+  const settings = document.createElement("details");
+  settings.className = "pod-settings";
+  const summary = document.createElement("summary");
+  bindText(summary, () => t("pluginInfo.settings"));
+  settings.append(summary, pluginInfo(openExternal));
+  main.append(notes, settings);
 
   // Drawer：标题与 ✕ 同处 y=44 起的紧凑页头
   const drawerHeader = el("div", "pod-drawer-header");
@@ -246,6 +254,27 @@ export function mountPodcastView(root: HTMLElement): PodcastView {
     const rect = bar.getBoundingClientRect();
     if (!rect.width) return;
     seek(((event.clientX - rect.left) / rect.width) * episodes[state.idx]!.dur);
+  });
+  bar.addEventListener("keydown", (event) => {
+    let next: number | undefined;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = state.cur - 15;
+        break;
+      case "ArrowRight":
+        next = state.cur + 15;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = episodes[state.idx]!.dur;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    seek(next);
   });
 
   let drawerOpen = false;

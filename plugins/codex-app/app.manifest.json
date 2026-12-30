@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.codex-app",
-  "version": "0.1.9-h08.1",
+  "version": "0.1.9-h08.2",
   "publisherId": "reai",
   "name": "Codex App",
   "description": "使用官方 Codex 完成工作，任务按本地文件夹组织",

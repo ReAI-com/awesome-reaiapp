@@ -401,9 +401,9 @@ export async function runComputerTask(
       error = causeMessage(cause, "computer");
     }
     callbacks.onStep?.({ step, thought: parsed.thought, action, ok, error });
+    // Stop immediately after an in-flight action, including a successful one.
+    if (aborted()) return { status: "aborted", message: ABORTED, steps: step };
     if (!ok) {
-      // 紧急停止会让引擎拒绝这一步：此时如实报告为中止。
-      if (aborted()) return { status: "aborted", message: ABORTED, steps: step };
       return { status: "error", message: error!, steps: step };
     }
 

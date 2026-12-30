@@ -9,6 +9,7 @@ import {
   type BrowserActivity, type BrowserStateSummary,
 } from "./browser-view";
 import "./browser.css";
+import { mountSettings } from "./settings";
 
 export default defineApp({
   async activate(ctx) {
@@ -47,7 +48,7 @@ export default defineApp({
         });
         home.pluginVersion = manifest.version;
         const call = (method: Parameters<typeof browserCall>[0], params: unknown = {}) => browserCall(method, params, { signal: lifetime.signal });
-        async function run(activity: BrowserActivity, action?: () => Promise<unknown>) {
+        async function run(activity: BrowserActivity, action?: () => Promise<unknown>, automatic = false) {
           if (!alive || busy) return;
           busy = true;
           const started = Date.now();
@@ -62,20 +63,25 @@ export default defineApp({
             if (alive) setBrowserHomeActivity(home, activity, Date.now() - started);
             const state = await call("browser.state") as BrowserStateSummary | null;
             if (!alive) return;
-            refreshBrowserHome(home, state ?? null);
+            // A host notification updates the tab list without acknowledging a failed user action.
+            if (automatic && home.errorDetail !== undefined && home.failedPhase !== "refresh") {
+              refreshBrowserHome(home, state ?? null, home.errorDetail, home.failedPhase);
+            } else refreshBrowserHome(home, state ?? null);
             succeeded = true;
           } catch (cause) {
             if (!alive) return;
             // 失败保持在页面上；不再用后续刷新覆盖失败终态。
-            refreshBrowserHome(home, home.state, cause, activity.stage ?? activity.phase);
+            if (!automatic || home.errorDetail === undefined || home.failedPhase === "refresh") {
+              refreshBrowserHome(home, home.state, cause, activity.stage ?? activity.phase);
+            }
           } finally {
             clearInterval(timer);
             busy = false;
             if (alive) {
               setBrowserHomeActivity(home, undefined, 0);
-              if (refreshPending && succeeded) {
+              if (refreshPending && (succeeded || activity.phase !== "refresh")) {
                 refreshPending = false;
-                void run({ phase: "refresh" });
+                void run({ phase: "refresh" }, undefined, true);
               } else refreshPending = false;
             }
           }
@@ -85,7 +91,7 @@ export default defineApp({
           const intent = raw as { source?: unknown; type?: unknown };
           if (intent.source === "host.browser" && intent.type === "state-changed") {
             if (busy) refreshPending = true;
-            else void run({ phase: "refresh" });
+            else void run({ phase: "refresh" }, undefined, true);
           }
         }));
         subscriptions.push(ctx.locale?.onChange(({ locale }) => {
@@ -93,6 +99,10 @@ export default defineApp({
           setBrowserLocale(locale);
           applyBrowserHomeLocale(home);
         }) ?? (() => undefined));
+        subscriptions.push(mountSettings(root, ctx, async url => {
+          await call("browser.tab.new", { url });
+          await call("browser.panel.open");
+        }));
         let environmentRevision = 0;
         let versionRequested = false;
         const setEnvironment = ({ developerMode }: { developerMode: boolean }) => {

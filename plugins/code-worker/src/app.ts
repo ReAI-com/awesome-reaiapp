@@ -88,7 +88,7 @@ export default defineApp({
         finally { loading = false; }
       };
       const view = mountCodeWorker(surface.root, {
-        locale: ctx.locale.getSnapshot().locale, limits: defaults.limits ?? DEFAULT_LIMITS, connection: { state: "loading" },
+        surfaces: ctx.surfaces, locale: ctx.locale.getSnapshot().locale, limits: defaults.limits ?? DEFAULT_LIMITS, connection: { state: "loading" },
         async saveDefaults(limits) { await authority.limits(limits); await reload(); },
         async createAgent() { const id = `O-${crypto.randomUUID()}`; await authority.register(id); const connection = await connect(id); await reload(); return connection; },
         async connectAgent(id) { const state = await authority.read(); if (!state.agents.some(a => a.id === id && a.role === "orchestrator")) throw Error("Orchestrator not found"); return connect(id); },

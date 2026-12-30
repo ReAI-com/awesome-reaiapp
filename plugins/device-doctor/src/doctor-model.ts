@@ -53,6 +53,7 @@ export interface DoctorSnapshot {
   /** 工作卡的启动时刻（stream 下标 → epoch 毫秒）。agent-ui 的 `since` 字段
    * 合同是**已运行秒数**，真实起始时刻只能记在这里，结束时折算。 */
   workStarts: Map<number, number>;
+  workCalls: Map<number, string>;
 }
 
 const clock = () =>
@@ -65,6 +66,7 @@ export function createDoctorSnapshot(): DoctorSnapshot {
     turnMessages: 0,
     turnText: "",
     workStarts: new Map(),
+    workCalls: new Map(),
     agent: {
       id: "com.reai.device-doctor",
       kind: "agent",
@@ -96,7 +98,10 @@ export function pushUserMessage(snapshot: DoctorSnapshot, text: string): DoctorS
 /** 把一个 Host 进度事件折算进对话流（纯函数）。 */
 export function reduceEvent(snapshot: DoctorSnapshot, event: LocalAgentEvent): DoctorSnapshot {
   const stream = [...snapshot.agent.stream];
-  const next: DoctorSnapshot = { ...snapshot, agent: { ...snapshot.agent, stream } };
+  const next: DoctorSnapshot = {
+    ...snapshot, agent: { ...snapshot.agent, stream },
+    workStarts: new Map(snapshot.workStarts), workCalls: new Map(snapshot.workCalls),
+  };
 
   switch (event.type) {
     case "turn.started": {
@@ -148,14 +153,16 @@ export function reduceEvent(snapshot: DoctorSnapshot, event: LocalAgentEvent): D
         open: "open",
       });
       next.workStarts.set(index, Date.now());
+      if (event.callId) next.workCalls.set(index, event.callId);
       break;
     }
     case "tool.end": {
-      // 从后往前找最近一个未完结的工作卡，把步骤标成完成。
+      // 并行工具可能乱序结束。新 Host 按调用 ID 匹配，旧 Host 按工具名匹配。
       let index = -1;
       for (let i = stream.length - 1; i >= 0; i--) {
         const item = stream[i];
-        if (item.k === "work" && Boolean(item.open)) {
+        if (item.k === "work" && item.open && item.steps[0]?.t === event.toolName &&
+          (!event.callId || next.workCalls.get(i) === event.callId)) {
           index = i;
           break;
         }
@@ -169,6 +176,7 @@ export function reduceEvent(snapshot: DoctorSnapshot, event: LocalAgentEvent): D
           ? Math.max(1, Math.round((Date.now() - startedAt) / 1000))
           : 0;
         next.workStarts.delete(index);
+        next.workCalls.delete(index);
         stream[index] = {
           ...work,
           since: elapsed,
@@ -207,12 +215,12 @@ export function reduceEvent(snapshot: DoctorSnapshot, event: LocalAgentEvent): D
       next.agent.status = "idle";
       for (let i = stream.length - 1; i >= 0; i--) {
         const item = stream[i];
-        if (item.k === "work" && Boolean(item.open) && item.label.startsWith("正在启动")) {
-          stream.splice(i, 1);
-          next.workStarts.delete(i);
-          break;
-        }
+        if (item.k !== "work" || !item.open) continue;
+        if (item.label.startsWith("正在启动")) stream.splice(i, 1);
+        else stream[i] = { ...item, open: undefined, since: 0 };
       }
+      next.workStarts.clear();
+      next.workCalls.clear();
       break;
   }
   return next;
@@ -232,8 +240,10 @@ export function settleWithAnswer(snapshot: DoctorSnapshot, answer: string): Doct
     const stream = [...settled.agent.stream];
     const tail = stream[stream.length - 1];
     if (tail && tail.k === "msg" && !tail.me) {
-      stream[stream.length - 1] = { ...tail, text: answer };
-      return { ...settled, agent: { ...settled.agent, stream, last: answer } };
+      const prefix = settled.turnText.slice(0, settled.turnText.length - tail.text.length);
+      const corrected = answer.startsWith(prefix) ? answer.slice(prefix.length) : answer;
+      stream[stream.length - 1] = { ...tail, text: corrected };
+      return { ...settled, agent: { ...settled.agent, stream, last: corrected } };
     }
   }
   // 事件通道一条答案都没到：用返回值补。答案本身为空（AgentSettled 但没有

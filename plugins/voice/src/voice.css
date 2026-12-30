@@ -3311,3 +3311,8 @@ button:disabled {
   align-items: center;
   gap: 8px;
 }
+
+.plugin-info { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.plugin-info button { background: transparent; border: 0; color: inherit; padding: 8px; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.plugin-info button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.plugin-info > div { flex-basis: 100%; min-width: 0; white-space: pre-wrap; text-align: start; overflow-wrap: anywhere; user-select: text; }

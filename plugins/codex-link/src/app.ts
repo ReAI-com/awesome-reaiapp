@@ -202,6 +202,7 @@ export default defineApp({
       try {
         view = mountCodexView(surface.root, {
           repository,
+          surfaces: ctx.surfaces,
           locale: ctx.locale,
           actionLayer: ctx.actionItems,
           pickFolder: () => ctx.folderPick.pick(),

@@ -175,5 +175,13 @@
     "stopUnconfirmed": "停止未能确认。请先点「重试停止」，确认后再关闭本页。",
     "retryStop": "重试停止",
     "pendingUnknown": "上次的请求在确认前中断，不知道是否已开始。可「重新查询」（按原请求提交：若 Host 没收到，或期间插件被停用/撤权后又恢复，会重新执行），或点「停止」放弃（会删除这次会话，正在跑的任务随之取消）。"
+  },
+  "pluginInfo": {
+    "version": "版本 {version}",
+    "viewNotes": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "aboutName": "关于{name}",
+    "retry": "未能打开浏览器。请重试或复制以下地址。",
+    "unavailable": "本版本暂无更新日志。"
   }
 }

@@ -1,3 +1,4 @@
+import manifest from "../app.manifest.json";
 // DOM 级对稿测试：视图层（codex-view）结构与文案逐字对照
 // design/VoiceType_UI_Designs.html 的 pageCodexApp / pageCodexAppSettings。
 // 数据一律来自本地 fixture，不触发任何真实协议。
@@ -949,4 +950,45 @@ test("输入模式选择器：缺省 plan、change 触发 handler、活动 turn 
   view.destroy();
   root.remove();
   second.root.remove();
+});
+
+test("settings show installed bilingual release notes and a selectable fallback address", async () => {
+  const { root, view } = mount();
+  view.update({ view: "settings" });
+  const info = root.querySelector<HTMLElement>(".plugin-info")!;
+  const version = info.querySelector<HTMLButtonElement>("[data-version]")!;
+  const about = info.querySelector<HTMLButtonElement>("[data-about]")!;
+  expect(version.nextElementSibling).toBe(about);
+  expect(version.textContent).toBe(`版本 ${manifest.version}`);
+  version.click();
+  expect(info.textContent).toContain("候选");
+  view.refreshLocale("en");
+  expect(version.textContent).toBe(`Version ${manifest.version}`);
+  expect(info.textContent).toContain("(candidate)");
+  expect(about.getAttribute("aria-label")).toContain("About ");
+  about.click();
+  expect(info.textContent).toContain(`https://open.reai.com/apps/${manifest.appId}`);
+  view.destroy(); root.remove();
+});
+
+test("about retries the exact plugin page via Host after a rejected open", async () => {
+  const urls: string[] = [];
+  const handlers = noopHandlers();
+  handlers.surfaces = {
+    register() {}, async open() {},
+    async openExternal(url) {
+      urls.push(url);
+      if (urls.length === 1) throw new Error("offline");
+    },
+  };
+  const { root, view } = mount({ ...baseState(), view: "settings" }, handlers);
+  const about = root.querySelector<HTMLButtonElement>(".plugin-info [data-about]")!;
+  const status = root.querySelector<HTMLElement>(".plugin-info [role=status]")!;
+  about.click(); await Promise.resolve();
+  const expected = `https://open.reai.com/apps/${manifest.appId}`;
+  expect(status.textContent).toContain(expected);
+  about.click(); await Promise.resolve();
+  expect(urls).toEqual([expected, expected]);
+  expect(status.hidden).toBe(true);
+  view.destroy(); root.remove();
 });

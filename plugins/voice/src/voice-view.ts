@@ -1,6 +1,7 @@
 import type { PreparedVoiceAttachment, VoiceAttachmentTarget } from "./voice-attachment-input";
 import * as surfaceSdk from "@reai/app-sdk/v1";
 import type { AgentConversationOpenReceipt } from "@reai/app-sdk/v1";
+import { pluginInfo } from "./plugin-info";
 import { selectedCloudOption, validCloudOptionId } from "./cloud-selection";
 import { voiceCloudFailureMessage } from "./voice-user-errors";
 import { contextCharacterCount, contextSegmentRuns, contextTime, hasUnfinishedContextStatus, isEmptyContextRecording, isEmptyContextText, isContextFiller, projectContextUtterances } from "./context-display";
@@ -3209,6 +3210,7 @@ export function mountVoiceView(
         focusedSettingsTarget === "permissions",
       ),
     );
+    content.append(pluginInfo(actions.onOpenSourceLink));
     if (state.error) content.prepend(inlineErrorBlock("inline-error settings-error"));
     view.append(intro, content);
     shell.append(view);

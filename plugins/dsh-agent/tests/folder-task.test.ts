@@ -661,3 +661,22 @@ describe("视图", () => {
     view.destroy();
   });
 });
+
+test("未知版本与跨会话回合引用不能覆盖或取消其他任务，保留记录供重试", async () => {
+  for (const record of [
+    { v: 3, sessionId: "future" },
+    { v: 2, sessionId: "original", grantRef: "g-docs", mode: "plan", pending: null,
+      turn: { sessionId: "other", turnId: "t" }, stopRequested: true, messages: [] },
+  ]) {
+    const storage = new Map([["conversation", JSON.stringify(record)]]);
+    const { deps, calls } = fakeDeps({ storage, wait: async () => ({ status: "cancelled" }) });
+    const controller = new FolderTaskController(deps);
+    await controller.probe();
+    await controller.whenIdle();
+    expect(controller.snapshot.restoreFailed).toBe(true);
+    expect(controller.locked).toBe(true);
+    expect(calls.some((call) => call.method === "cancel" || call.method === "waitForTurn")).toBe(false);
+    expect(storage.get("conversation")).toBe(JSON.stringify(record));
+    controller.dispose();
+  }
+});

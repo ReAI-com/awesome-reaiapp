@@ -148,7 +148,7 @@ function applyStatusText(home: BrowserHome): void {
 function applyActivity(home: BrowserHome): void {
   const activity = home.activity;
   home.root.setAttribute("aria-busy", String(!!activity));
-  for (const button of Array.from(home.root.querySelectorAll<HTMLButtonElement>("button"))) button.disabled = !!activity;
+  for (const button of Array.from(home.root.querySelectorAll<HTMLButtonElement>("button:not(.plugin-settings-open)"))) button.disabled = !!activity;
   home.openBtn.textContent = t(activity?.phase === "open" ? "activity.open" : "home.openBrowser");
   home.newTabBtn.textContent = t(activity?.phase === "new" && !activity.url ? "activity.new" : "home.newTab");
   home.refreshBtn.textContent = t(activity?.phase === "refresh" ? "activity.refresh" : "home.refresh");
@@ -304,10 +304,8 @@ export function applyBrowserHomeLocale(home: BrowserHome): void {
   if (home.refreshBtn.textContent !== refresh) {
     home.refreshBtn.textContent = refresh;
   }
+  // applyActivity also translates each row and preserves pending action labels.
   applyActivity(home);
-  for (const row of Array.from(home.listEl.children)) {
-    if (row instanceof HTMLElement) applyRowTexts(row);
-  }
 }
 
 export function refreshBrowserHome(

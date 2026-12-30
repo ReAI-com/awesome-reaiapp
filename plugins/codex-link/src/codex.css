@@ -319,3 +319,16 @@ button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3p
 
 .cx-scroll { flex: 1; min-height: 0; padding-bottom: 24px; overflow-y: auto; }
 .cx-head, .cx-auth-card { flex-shrink: 0; }
+
+.plugin-info { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin-top: 16px; color: var(--text-primary); }
+.plugin-info > button { border: 0; border-top: 1px solid var(--divider); background: transparent; color: inherit; text-align: start; font: inherit; padding: 12px; min-height: 44px; overflow-wrap: anywhere; cursor: pointer; }
+.plugin-info > button:hover { background: var(--accent-soft); }
+.plugin-info > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.plugin-info > [role=status] { padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.6; }
+
+.cx-head { flex-wrap: wrap; }
+.cx-settings-open, .cx-settings header button { border: 0; border-radius: 8px; background: var(--cx-accent-soft); color: var(--cx-text); padding: 8px 12px; cursor: pointer; font: inherit; }
+.cx-settings { width: min(420px, 90%); max-height: 85%; overflow: auto; padding: 20px; border: 1px solid var(--card-border); border-radius: 14px; color: var(--cx-text); background: var(--card-bg, Canvas); }
+.cx-settings::backdrop { background: rgb(0 0 0 / 30%); }
+.cx-settings header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cx-settings h2 { margin: 0; font-size: 18px; }

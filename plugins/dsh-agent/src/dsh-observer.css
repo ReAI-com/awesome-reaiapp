@@ -107,3 +107,9 @@ button { font: inherit; }
   .dsho-main { min-height: 0; }
   .dsho-groups { flex-wrap: wrap; }
 }
+
+.plugin-info { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin-top: 16px; color: var(--text-primary); }
+.plugin-info > button { border: 0; border-top: 1px solid var(--divider); background: transparent; color: inherit; text-align: start; font: inherit; padding: 12px; min-height: 44px; overflow-wrap: anywhere; cursor: pointer; }
+.plugin-info > button:hover { background: var(--accent-soft); }
+.plugin-info > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.plugin-info > [role=status] { padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.6; }

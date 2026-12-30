@@ -1,4 +1,14 @@
 {
+  "settings": {
+    "title": "设置",
+    "close": "关闭",
+    "version": "版本",
+    "view": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "aboutName": "关于{name}",
+    "unavailable": "无法打开插件详情，请重试或复制下方地址。",
+    "missing": "本版本暂无更新日志。"
+  },
   "home": {
     "intro": "Agent 的网页操作会以半屏抽屉呈现；引擎只放行 https。",
     "openBrowser": "打开浏览器",

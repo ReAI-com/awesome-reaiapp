@@ -1,3 +1,4 @@
+import { createPluginInfo, type PluginSurfaces } from "./plugin-info";
 import { bindText, bindAttribute, bindTemplate, localizedTextNode, readText, replaceChildren, releaseLocaleBindings, setCodexLocale, codexLocale, t, type TextSource, type CodexLocalePort } from "./codex-i18n";
 import { renderAccount } from "./codex-account-view";
 import type { CodexStore } from "./codex-repository";
@@ -97,6 +98,7 @@ export interface ComposePreset {
 }
 
 export interface CodexViewOptions {
+  surfaces?: PluginSurfaces;
   locale?: CodexLocalePort;
   repository?: CodexRepository;
   call?: CodexCall;
@@ -299,7 +301,11 @@ export function mountCodexView(root: HTMLElement, options: CodexViewOptions = {}
              页内标题用设计稿的 19px/11px 两档：问句标题 + 覆盖范围副题。 -->
         <div><h1 class="cx-title"><span data-i18n="page.heading"></span></h1><p class="cx-title-s"><span data-i18n="page.scope"></span></p></div>
         <div class="cx-conn" role="status"><span class="cx-dot"></span><span data-slot="connection"><span data-i18n="page.connecting"></span></span><button type="button" class="cx-icon-btn" data-action="refresh" data-i18n-aria-label="common.refresh"><svg class="cx-icon" aria-hidden="true"><use href="#reai-icon-rotate-cw"></use></svg></button></div>
+        <button type="button" class="cx-settings-open" aria-haspopup="dialog" data-i18n="pluginInfo.settings"></button>
       </header>
+      <dialog class="cx-settings" aria-labelledby="cx-settings-title">
+        <header><h2 id="cx-settings-title" data-i18n="pluginInfo.settings"></h2><button type="button" data-i18n="common.close"></button></header>
+      </dialog>
       <section class="cx-auth-card" aria-labelledby="cx-auth-title" aria-live="polite" hidden></section>
       <div class="cx-compat" data-slot="compat" hidden></div>
       <div class="cx-error" data-slot="error" hidden></div>
@@ -363,6 +369,12 @@ export function mountCodexView(root: HTMLElement, options: CodexViewOptions = {}
   `;
   root.replaceChildren(frame);
   bindTemplate(page);
+  const settings = page.querySelector<HTMLDialogElement>(".cx-settings")!;
+  const pluginInfo = createPluginInfo(t, () => codexLocale() === "en", options.surfaces);
+  pluginInfo(settings);
+  page.querySelector<HTMLButtonElement>(".cx-settings-open")!.onclick = () => settings.showModal();
+  settings.querySelector("button")!.onclick = () => settings.close();
+  settings.onkeydown = (event) => event.stopPropagation();
   bindAttribute(page, "lang", () => codexLocale());
 
   const groupsRoot = page.querySelector<HTMLElement>('[data-slot="groups"]')!;
@@ -2106,7 +2118,7 @@ export function mountCodexView(root: HTMLElement, options: CodexViewOptions = {}
 
   const stopActionChanges = actionLayer.onChange?.(() => void refreshMountedSkills());
   void refreshMountedSkills();
-  const stopLocale = options.locale?.onChange(({ locale }) => setCodexLocale(locale));
+  const stopLocale = options.locale?.onChange(({ locale }) => { setCodexLocale(locale); pluginInfo(); });
 
   return {
     refresh,

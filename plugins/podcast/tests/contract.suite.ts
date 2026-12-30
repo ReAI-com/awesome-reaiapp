@@ -1,3 +1,4 @@
+import manifest from "../app.manifest.json";
 import { defineContractSuite } from "@reai/app-test/v1";
 
 /**
@@ -20,6 +21,18 @@ export default defineContractSuite({
     noResourcesAfterUnmount: true,
   },
   scenarios: [
+    {
+      name: "设置可展开当前安装版本的日志",
+      async run({ host }) {
+        const { root } = await host.openSurface("main");
+        root?.querySelector<HTMLElement>(".pod-settings summary")?.click();
+        const log = root?.querySelector<HTMLButtonElement>(".plugin-info button");
+        if (!log?.textContent?.includes(manifest.version)) throw new Error("Missing installed version");
+        log.click();
+        const notes = root?.querySelector<HTMLElement>(".plugin-info div");
+        if (!notes || notes.hidden || !notes.textContent?.startsWith(manifest.version)) throw new Error("Missing current notes");
+      },
+    },
     {
       name: "main surface 能挂载并 ready",
       async run({ host, expect }) {

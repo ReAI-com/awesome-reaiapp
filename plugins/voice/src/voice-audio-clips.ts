@@ -144,6 +144,10 @@ export async function transcribeVoiceClip(ctx: Pick<AppContext, "audioClips">, r
 
 /** 按 256 KiB 分块读出整段 f32le PCM（16 kHz 单声道）。读取不延长片段 TTL。 */
 export async function readVoiceClipPcm(ctx: Pick<AppContext, "audioClips">, clip: AudioClipRef, ports: Pick<VoiceClipPorts, "requestId"> = defaultPorts): Promise<Float32Array> {
+  // f32le PCM 必须按 4 字节对齐。拒绝损坏的元数据，避免静默截掉尾部 1–3 字节。
+  if (!Number.isSafeInteger(clip.sizeBytes) || clip.sizeBytes < 0 || clip.sizeBytes % 4 !== 0) {
+    throw Object.assign(new Error("音频片段长度未按 f32 对齐"), { code: "AUDIO_RANGE_UNAVAILABLE" });
+  }
   const bytes = new Uint8Array(clip.sizeBytes);
   let offset = 0;
   for (;;) {

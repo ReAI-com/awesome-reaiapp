@@ -241,6 +241,23 @@ describe("Podcast 视图语言", () => {
     }
   });
 
+  test("播放进度条支持键盘前后跳转和 Home/End", () => {
+    setPodcastLocale("zh");
+    const { root, view } = mount();
+    const bar = root.querySelector<HTMLElement>('[role="slider"]')!;
+    expect(bar.tabIndex).toBe(0);
+    const press = (key: string) => bar.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    press("ArrowRight");
+    expect(bar.getAttribute("aria-valuenow")).toBe("267");
+    press("ArrowLeft");
+    expect(bar.getAttribute("aria-valuenow")).toBe("252");
+    press("Home");
+    expect(bar.getAttribute("aria-valuenow")).toBe("0");
+    press("End");
+    expect(bar.getAttribute("aria-valuenow")).toBe("720");
+    view.dispose();
+  });
+
   test("未知语言回退英文渲染", () => {
     setPodcastLocale("ja");
     const { root, view } = mount();

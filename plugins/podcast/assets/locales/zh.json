@@ -1,4 +1,13 @@
 {
+  "pluginInfo": {
+    "currentNotes": "使用方向键快退、快进 15 秒，按 Home、End 可跳到开头和结尾。设置新增版本和详情入口，播放仍为演示。",
+    "version": "版本 {version}",
+    "show": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "failed": "当前无法打开详情。请重试或复制地址。",
+    "settings": "设置",
+    "missing": "本版本暂无更新日志。"
+  },
   "metadata": {
     "name": "AI Podcast",
     "description": "把你关注的来源做成一档只给你听的播客（静态演示界面）",

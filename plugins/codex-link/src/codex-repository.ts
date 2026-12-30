@@ -510,7 +510,9 @@ export class CodexRepository {
   #store: CodexStore;
   #now: () => number;
   #onStorageWarning?: (message: string) => void;
-  #loaded = false;
+  #loadState?: Promise<void>;
+  #stateWrites: Promise<void> = Promise.resolve();
+  #invalidState = false;
   #compatibilityKnown = false;
   #readOnly = false;
   #connectionError?: CodexMessageError;
@@ -547,15 +549,16 @@ export class CodexRepository {
   }
 
   async loadLocalState(): Promise<LocalThreadState> {
-    if (this.#loaded) return this.localState;
-    const raw = await this.#store.get(STATE_KEY);
-    const parsed = parseLocalThreadState(raw);
-    this.localState = pruneLocalThreadState(parsed.state, this.#now());
-    this.#loaded = true;
-    if (parsed.warning) {
-      this.#onStorageWarning?.(parsed.warning);
-      await this.#store.set(STATE_KEY, this.localState);
-    }
+    this.#loadState ??= this.#store.get(STATE_KEY).then((raw) => {
+      const parsed = parseLocalThreadState(raw);
+      this.localState = pruneLocalThreadState(parsed.state, this.#now());
+      this.#invalidState = !!parsed.warning;
+      if (parsed.warning) this.#onStorageWarning?.(parsed.warning);
+    }).catch((error) => {
+      this.#loadState = undefined;
+      throw error;
+    });
+    await this.#loadState;
     return this.localState;
   }
 
@@ -574,9 +577,16 @@ export class CodexRepository {
     this.#composeDefaults = normalized;
   }
 
-  async #persist(next: LocalThreadState): Promise<void> {
-    this.localState = pruneLocalThreadState(next, this.#now());
-    await this.#store.set(STATE_KEY, this.localState);
+  #persist(change: (state: LocalThreadState) => LocalThreadState): Promise<void> {
+    const write = this.#stateWrites.then(async () => {
+      const state = await this.loadLocalState();
+      if (this.#invalidState) throw new CodexMessageError("errors.threadStore");
+      const next = pruneLocalThreadState(change(state), this.#now());
+      await this.#store.set(STATE_KEY, next);
+      this.localState = next;
+    });
+    this.#stateWrites = write.catch(() => undefined);
+    return write;
   }
 
   #requireWrites(): void {
@@ -812,6 +822,8 @@ export class CodexRepository {
     let threadId = options.threadId;
     const clientUserMessageId = options.clientUserMessageId ?? crypto.randomUUID();
     if (!threadId) {
+      await this.loadLocalState();
+      if (this.#invalidState) throw new CodexMessageError("errors.threadStore");
       let started: { thread?: { id?: string } };
       try {
         started = await this.#call<{ thread?: { id?: string } }>("codex.start_thread", {
@@ -830,14 +842,11 @@ export class CodexRepository {
       threadId = started.thread?.id;
       if (!threadId) throw new CodexMessageError("errors.missingThreadId");
       try {
-        await this.loadLocalState();
-        await this.#persist({
-          ...this.localState,
-          managed: {
-            ...this.localState.managed,
-            [threadId]: { createdAtMs: this.#now(), cwd: options.cwd },
-          },
-        });
+        const id = threadId;
+        await this.#persist((state) => ({
+          ...state,
+          managed: { ...state.managed, [id]: { createdAtMs: this.#now(), cwd: options.cwd } },
+        }));
       } catch (cause) {
         throw new TaskCreationError(
           () => t("errors.persistFailed"),
@@ -876,20 +885,19 @@ export class CodexRepository {
   async openThread(threadId: string): Promise<void> {
     this.#requireWrites();
     await this.#call("codex.open_thread", { threadId });
-    await this.loadLocalState();
-    const managed = { ...this.localState.managed };
-    delete managed[threadId];
-    await this.#persist(markThreadSeen({ ...this.localState, managed }, threadId, this.#now()));
+    await this.#persist((state) => {
+      const managed = { ...state.managed };
+      delete managed[threadId];
+      return markThreadSeen({ ...state, managed }, threadId, this.#now());
+    });
   }
 
   async markSeen(threadId: string): Promise<void> {
-    await this.loadLocalState();
-    await this.#persist(markThreadSeen(this.localState, threadId, this.#now()));
+    await this.#persist((state) => markThreadSeen(state, threadId, this.#now()));
   }
 
   async markUnseen(threadId: string): Promise<void> {
-    await this.loadLocalState();
-    await this.#persist(markThreadUnseen(this.localState, threadId));
+    await this.#persist((state) => markThreadUnseen(state, threadId));
   }
 
   async respondApproval(

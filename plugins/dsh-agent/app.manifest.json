@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.dsh-agent",
-  "version": "1.2.8-dev.3",
+  "version": "1.2.8-dev.4",
   "publisherId": "4d8a4ddb-2293-4b11-9ef4-3f24f117998c",
   "name": "DSH",
   "description": "查看 Host 受管 DSH 基础服务的真实运行状态、会话、处理过程与脱敏工具记录",

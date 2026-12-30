@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.example.ai-patent-assistant",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisherId": "22222222-2222-4222-8222-222222222222",
   "name": "AI 专利助手",
   "description": "把发明人材料、审查意见和专利文献整理成专利事项台账，协助挖掘专利点、起草交底书与申请文件、检索解读、对照分析和审查答复，所有草稿由人复核。",

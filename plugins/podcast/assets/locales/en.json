@@ -1,4 +1,13 @@
 {
+  "pluginInfo": {
+    "currentNotes": "Seek by 15 seconds with the arrow keys or jump to the start or end with Home and End. Settings now includes release notes and plugin details. Playback remains a demo.",
+    "version": "Version {version}",
+    "show": "View release notes for version {version}",
+    "about": "About this plugin",
+    "failed": "Unable to open the details. Retry or copy the address.",
+    "settings": "Settings",
+    "missing": "Release notes are unavailable for this version."
+  },
   "metadata": {
     "name": "AI Podcast",
     "description": "Turn the sources you follow into a podcast made just for you (static demo UI)",

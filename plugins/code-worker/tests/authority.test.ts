@@ -121,3 +121,28 @@ test("cancel fences stale actors, replay preserves original allocation, and abor
   await expect(a.act("O", { requestId: "aborted", expectedRevision: before.revision, operation: "addChild", payload: { taskId, title: "No", acceptance: "No" } }, controller.signal)).rejects.toThrow(/cancelled/);
   expect(await a.read()).toEqual(before);
 });
+
+test("delayed intake cannot withdraw newer planned tasks after a concurrent update", async () => {
+  const h = harness();
+  const fast = h.create();
+  await fast.read();
+  let resume!: () => void;
+  let ready!: () => void;
+  const gate = new Promise<void>((resolve) => { resume = resolve; });
+  const started = new Promise<void>((resolve) => { ready = resolve; });
+  let first = true;
+  const slow = createAuthority(h.store, async () => {
+    if (!first) return { demands: h.demands };
+    first = false;
+    ready();
+    await gate;
+    return { demands: [] };
+  });
+  const pending = slow.read();
+  await started;
+  h.demands = [...h.demands, { id: "C", title: "C", body: "Goal C", status: "planned" }];
+  await fast.read();
+  resume();
+  const result = await pending;
+  expect(result.tasks.find((task) => task.sourceId === "C")?.withdrawn).toBe(false);
+});

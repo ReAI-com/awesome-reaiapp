@@ -1,4 +1,13 @@
 {
+  "pluginInfo": {
+    "currentNotes": "读取录音前校验音频长度，设置中增加版本日志和插件详情入口。",
+    "version": "版本 {version}",
+    "show": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "failed": "当前无法打开详情。请重试或复制地址。",
+    "settings": "设置",
+    "missing": "本版本暂无更新日志。"
+  },
   "errors": {
     "conversationOpen": {
       "sourceStale": "暂时无法确认这条会话的当前任务来源，已看过状态未更新。请重新打开 Voice 后重试。",
