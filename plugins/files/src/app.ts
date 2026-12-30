@@ -16,15 +16,21 @@ export default defineApp({
       // GET /projects; otherwise the cloud panel offers "enter a Project ID / paste a link".
       const projects = declaresProjectsEndpoint(manifest) && ctx.http ? createProjectLister(ctx.http) : null;
       const controller = new FilesController(ctx.resourceFiles ?? null, { projects });
+      const surfaces = ctx.surfaces as typeof ctx.surfaces & { openExternal?(url: string): Promise<void> };
       const view = createFilesView(surface.root, controller, {
         locale: ctx.locale?.getSnapshot().locale ?? "zh",
         pluginVersion: manifest.version,
+        openExternal: surfaces.openExternal?.bind(surfaces),
       });
       const stopLocale = ctx.locale?.onChange(({ locale }) => view.setLocale(locale));
       let disposed = false;
       // Technical codes and versions are shown only in Host developer mode (design §6.0).
-      const stopEnvironment = ctx.environment?.onChange?.(({ developerMode }) => view.setDiagnostics({ developerMode }));
-      void ctx.environment?.get?.().then(({ developerMode }) => { if (!disposed) view.setDiagnostics({ developerMode }); }).catch(() => undefined);
+      let environmentChanged = false;
+      const stopEnvironment = ctx.environment?.onChange?.(({ developerMode }) => {
+        environmentChanged = true;
+        if (!disposed) view.setDiagnostics({ developerMode });
+      });
+      void ctx.environment?.get?.().then(({ developerMode }) => { if (!environmentChanged && !disposed) view.setDiagnostics({ developerMode }); }).catch(() => undefined);
       void ctx.systemTasks?.getVersionStatus?.()
         .then((status) => { if (!disposed) view.setDiagnostics({ hostVersion: status.app.currentVersion }); })
         .catch((error: unknown) => {

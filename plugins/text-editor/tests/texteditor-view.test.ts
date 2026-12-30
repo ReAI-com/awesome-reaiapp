@@ -34,6 +34,7 @@ import {
   type FileSection,
 } from "../src/ui";
 import {
+  blocksUnsavedNavigation,
   countChangedLines,
   diffLineOps,
   fileLanguage,
@@ -389,6 +390,17 @@ describe("变更卡片头、主区空态与 toast", () => {
   });
 });
 
+describe("未保存导航保护", () => {
+  test("切换文件、工作区或返回根目录会阻止丢弃脏文档，同文件刷新允许", () => {
+    const current = { dirty: true, workspaceId: "w1", path: "docs/a.md" };
+    expect(blocksUnsavedNavigation(current, { workspaceId: "w1", path: "docs/a.md" })).toBe(false);
+    expect(blocksUnsavedNavigation(current, { workspaceId: "w1", path: "docs/b.md" })).toBe(true);
+    expect(blocksUnsavedNavigation(current, { workspaceId: "w2", path: "docs/a.md" })).toBe(true);
+    expect(blocksUnsavedNavigation(current)).toBe(true);
+    expect(blocksUnsavedNavigation({ ...current, dirty: false })).toBe(false);
+  });
+});
+
 describe("纯数据口径", () => {
   test("行级 LCS 的增删计数就是徽标的 N", () => {
     const base = ["# 标题", "", "旧的删除一行", "旧的另一行", ""].join("\n");
@@ -413,4 +425,36 @@ describe("纯数据口径", () => {
     expect(isMarkdownPath("a.markdown")).toBe(true);
     expect(isMarkdownPath("a.json")).toBe(false);
   });
+});
+
+import { createEditorSettings } from "../src/settings";
+import manifest from "../app.manifest.json";
+
+test("settings preserve the editor node and draft while switching language and reading offline notes", () => {
+  const shell = buildShell({ onOpen: () => {}, onSearchInput: () => {} });
+  document.body.append(shell.page);
+  const settings = createEditorSettings({ register() {}, async open() {} });
+  settings.attach(shell.page);
+  const draft = document.createElement("textarea");
+  draft.value = "unsaved";
+  shell.sourceHost.append(draft);
+  shell.page.querySelector<HTMLButtonElement>(".te-settings-open")!.click();
+  const panel = shell.page.querySelector<HTMLDialogElement>(".te-settings")!;
+  expect(panel.open).toBe(true);
+  const version = panel.querySelector<HTMLButtonElement>("[data-version]")!;
+  const about = panel.querySelector<HTMLButtonElement>("[data-about]")!;
+  expect(version.nextElementSibling).toBe(about);
+  expect(version.textContent).toBe(`版本 ${manifest.version}`);
+  version.click();
+  expect(panel.textContent).toContain("未保存");
+  settings.setLocale("en");
+  expect(version.textContent).toBe(`Version ${manifest.version}`);
+  expect(panel.textContent).toContain("Keep unsaved edits");
+  about.click();
+  expect(panel.textContent).toContain(`https://open.reai.com/apps/${manifest.appId}`);
+  panel.querySelector("button")!.click();
+  expect(panel.open).toBe(false);
+  expect(shell.sourceHost.firstChild).toBe(draft);
+  expect(draft.value).toBe("unsaved");
+  shell.page.remove();
 });

@@ -26,8 +26,9 @@ import remarkRehype from "remark-rehype";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 import "./styles.css";
+import { createEditorSettings } from "./settings";
 
-import { countChangedLines, diffLineOps, changedLineNumbersOnNext, fileLanguage, humanSize, isMarkdownPath, type LineDiffOp } from "./util";
+import { blocksUnsavedNavigation, countChangedLines, diffLineOps, changedLineNumbersOnNext, fileLanguage, humanSize, isMarkdownPath, type LineDiffOp } from "./util";
 import { isTeMode, type TeMode } from "./mode";
 import {
   createTextEditorViewStateWriter,
@@ -152,6 +153,7 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
   const viewStateWriter = createTextEditorViewStateWriter(viewStateStore);
 
   const surfaceRoot = surface.root;
+  const settings = createEditorSettings(ctx.surfaces);
 
   let refs: ShellRefs | undefined;
   let diffCountTimer: ReturnType<typeof setTimeout> | undefined;
@@ -384,6 +386,10 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
   };
 
   async function readDocument(workspaceId: string, path: string, requestedMode?: TeMode): Promise<void> {
+    if (blocksUnsavedNavigation(currentDoc, { workspaceId, path })) {
+      if (refs) showToast(refs.toastEl, "当前文件有未保存修改，请先保存后再打开其他文件");
+      return;
+    }
     const generation = ++documentLoadGeneration;
     const loaded = await ctx.localFiles.readDocument(workspaceId, path);
     if (disposed || generation !== documentLoadGeneration) return;
@@ -445,6 +451,10 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
   }
 
   async function pickWorkspace(): Promise<void> {
+    if (blocksUnsavedNavigation(currentDoc)) {
+      if (refs) showToast(refs.toastEl, "当前文件有未保存修改，请先保存后再切换工作文件夹");
+      return;
+    }
     const picked = await ctx.localFiles.pickWorkspace();
     if (!picked) return;
     workspaces = await ctx.localFiles.listWorkspaces();
@@ -676,6 +686,10 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
   }
 
   function enterWorkspace(id: string): void {
+    if (blocksUnsavedNavigation(currentDoc, { workspaceId: id, path: currentDoc?.path ?? "" })) {
+      if (refs) showToast(refs.toastEl, "当前文件有未保存修改，请先保存后再切换工作文件夹");
+      return;
+    }
     selectedWorkspaceId = id;
     documentLoadGeneration += 1;
     directory = "";
@@ -696,6 +710,10 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
   }
 
   function goUp(): void {
+    if (!directory && blocksUnsavedNavigation(currentDoc)) {
+      if (refs) showToast(refs.toastEl, "当前文件有未保存修改，请先保存后再离开当前文件");
+      return;
+    }
     if (directory) {
       directory = directory.split("/").slice(0, -1).join("/");
     } else if (selectedWorkspaceId) {
@@ -799,6 +817,7 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
         void renderFileList();
       },
     });
+    settings.attach(shell.page);
     surfaceRoot.replaceChildren(shell.page);
     refs = shell;
     shell.searchInput.value = searchQuery;
@@ -831,6 +850,7 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
 
   document.addEventListener("keydown", onKeyDown);
   const stopIntent = surface.onIntent(applyIntent);
+  const stopLocale = ctx.locale.onChange(({ locale }) => settings.setLocale(locale));
   render();
   void ctx.localFiles
     .listWorkspaces()
@@ -846,6 +866,7 @@ function mountTextEditor(ctx: AppContext, surface: SurfaceHandle<EditorIntent>) 
   return () => {
     disposed = true;
     stopIntent();
+    stopLocale();
     document.removeEventListener("keydown", onKeyDown);
     clearTimeout(diffCountTimer);
     if (refs) hideToast(refs.toastEl);

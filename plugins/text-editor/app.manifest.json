@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.text-editor",
-  "version": "0.1.2-dev.1",
+  "version": "0.1.2-dev.2",
   "publisherId": "reai",
   "name": "文本编辑器",
   "description": "本地 Markdown、代码与文件差异查看工具",

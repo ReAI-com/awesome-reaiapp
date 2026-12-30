@@ -1,6 +1,8 @@
 # 文件
 
-ReAI 插件 `com.reai.files`。当前源码版本为 `1.2.0`。用户把本地文件夹或云项目授权给插件后，在 ReAI 中浏览、编辑和整理其中的文件。插件只通过 Host 的 `resources.files@1` 接口访问文件，拿不到绝对路径或云端凭据；每次调用都由 Host 复验平台批准、用户同意和所选根目录。
+ReAI 插件 `com.reai.files`。当前源码候选版本为 `1.2.1-dev.1`。用户把本地文件夹或云项目授权给插件后，在 ReAI 中浏览、编辑和整理其中的文件。插件只通过 Host 的 `resources.files@1` 接口访问文件，拿不到绝对路径或云端凭据；每次调用都由 Host 复验平台批准、用户同意和所选根目录。
+
+工具栏的「设置」提供安装版本的[更新日志](CHANGELOG.md)和「关于插件」。仅通过 Host 打开插件详情；若当前 Host 不支持，界面保留可复制的详情地址。
 
 ## 能做什么
 
@@ -16,7 +18,7 @@ ReAI 插件 `com.reai.files`。当前源码版本为 `1.2.0`。用户把本地�
 
 ## 清单与授权
 
-`requires.hostCapabilities` 包含 `resources.files@1` 与 `system.tasks@1`，`permissions` 声明同名的 `resources.files@1`。`ctx.resourceFiles` 由 `../../packages/sdk` 提供。`resources.files@1` 需要平台批准；后端审核能力表同步前，提交预检使用 `--server-contract v105-capabilities-pending`，不得据此上传。
+`requires.hostCapabilities` 包含 `resources.files@1` 与 `system.tasks@1`，`permissions` 声明同名的 `resources.files@1`。`ctx.resourceFiles` 由 `../../vendor/platform/4ed2325a750e/packs/app-sdk.tgz` 提供。`resources.files@1` 需要平台批准；后端审核能力表同步前，提交预检使用 `--server-contract v105-capabilities-pending`，不得据此上传。
 
 ## 本地构建
 
@@ -32,7 +34,7 @@ bun run pack
 bun run preview   # 127.0.0.1 合成数据预览
 ```
 
-`src/fixtures.ts` 是只供测试与预览的内存替身，生产入口不导入它。本目录依赖 `../../packages/` 中的 SDK 与工具，构建产物不提交到 Git。
+`src/fixtures.ts` 是只供测试与预览的内存替身，生产入口不导入它。本目录依赖 `../../vendor/platform/4ed2325a750e/packs/` 中的 SDK 与工具，构建产物不提交到 Git。
 
 ## 已知限制
 

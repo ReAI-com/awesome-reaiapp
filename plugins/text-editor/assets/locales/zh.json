@@ -6,5 +6,15 @@
     "sidebarLabel": "文本编辑器",
     "pickWorkspaceLabel": "打开本地工作文件夹",
     "pickWorkspaceText": "打开文件夹"
+  },
+  "settings": {
+    "title": "设置",
+    "close": "关闭",
+    "version": "版本 {version}",
+    "viewNotes": "查看版本 {version} 的更新日志",
+    "about": "关于插件",
+    "aboutName": "关于{name}",
+    "retry": "未能打开浏览器。请重试或复制以下地址。",
+    "unavailable": "本版本暂无更新日志。"
   }
 }

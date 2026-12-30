@@ -251,6 +251,45 @@ describe("revocation, busy state and lifecycle", () => {
     expect(controller.getSnapshot().recovered).toBeNull();
   });
 
+  test("revoking successive folders keeps each draft until explicitly saved or discarded", async () => {
+    const { files, controller } = await ready();
+    for (const text of ["first", "second", "third"]) {
+      await controller.openEntry(item(controller, "a.txt"));
+      await controller.openText();
+      controller.edit(text);
+      await controller.removeRoot(controller.getSnapshot().root!);
+      expect(controller.getSnapshot().recovered?.text).toBe("first");
+      files.preparePick("Another folder", { "a.txt": "original" });
+      await controller.addRoot();
+    }
+    const grant = controller.getSnapshot().root!.resource.grantRef;
+    files.failNext("writeChunk", "RESOURCE_IO_FAILED");
+    await controller.saveAs("attempt.txt");
+    expect(controller.getSnapshot().recovered?.text).toBe("first");
+    await controller.saveAs("one.txt");
+    expect(files.text(grant, "one.txt")).toBe("first");
+    expect(controller.getSnapshot().recovered?.text).toBe("second");
+    controller.discardRecovered();
+    expect(controller.getSnapshot().recovered?.text).toBe("third");
+    controller.closeDraft();
+    await controller.saveAs("three.txt");
+    expect(files.text(grant, "three.txt")).toBe("third");
+    expect(controller.getSnapshot().recovered).toBeNull();
+  });
+
+  test("rechecking does not clear open edits or restart a stale account", async () => {
+    const { files, controller } = await ready();
+    await controller.openEntry(item(controller, "a.txt"));
+    await controller.openText();
+    controller.edit("mine");
+    await controller.init();
+    expect(controller.getSnapshot().draft?.text).toBe("mine");
+    files.failNext("list", "RESOURCE_SCOPE_STALE");
+    await controller.refresh();
+    await controller.init();
+    expect(controller.getSnapshot()).toMatchObject({ availability: "stale", draft: null, recovered: null, roots: [] });
+  });
+
   test("permission withdrawn mid-session shows not-authorized and keeps unsaved text", async () => {
     const { files, controller } = await ready();
     await controller.openEntry(item(controller, "a.txt"));

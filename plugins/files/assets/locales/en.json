@@ -13,6 +13,15 @@
       "projects": "Use your own cloud account to list the cloud Projects you can access, so you can pick one to connect"
     }
   },
+  "settings": {
+    "title": "Settings",
+    "version": "Version {version}",
+    "view": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "missing": "No release notes are available for this version.",
+    "unavailable": "Could not open the plugin details. Retry or copy the address below."
+  },
   "common": {
     "cancel": "Cancel",
     "retry": "Retry",

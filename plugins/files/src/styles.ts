@@ -75,6 +75,9 @@ html, body, #app { height:100%; margin:0; overflow:hidden; }
 .files-conflict { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--warn-line); border-radius:10px; background:var(--warn-soft); }
 .files-dialog-layer { position:absolute; top:var(--reai-plugin-titlebar-safe-top,44px); right:0; bottom:0; left:0; z-index:30; display:flex; align-items:flex-start; justify-content:center; padding:24px 16px; background:rgba(20,18,40,.3); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); overflow:auto; }
 .files-dialog { display:flex; flex-direction:column; gap:12px; width:min(560px,100%); padding:24px; border:1px solid var(--card-border); border-radius:14px; background:var(--bg); color:var(--text-primary); box-shadow:0 12px 32px rgba(20,18,40,.18); }
+.files-settings-info { user-select:text; white-space:pre-wrap; overflow-wrap:anywhere; }
+.files-settings footer .files-btn { display:block; width:100%; text-align:start; padding:12px 4px; overflow-wrap:anywhere; white-space:normal; border:0 !important; border-top:1px solid var(--divider) !important; border-radius:0; background:transparent; }
+.files-settings footer .files-btn:hover { background:var(--accent-soft); }
 .files-dialog-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
 .files-chooser-list { max-height:320px; overflow:auto; }
 .files-cloud-section { display:flex; flex-direction:column; gap:8px; }

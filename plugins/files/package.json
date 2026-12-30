@@ -1,6 +1,6 @@
 {
   "name": "reai-files-candidate",
-  "version": "1.0.0",
+  "version": "1.2.1-dev.1",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -13,7 +13,7 @@
     "validate": "reai-app-i18n validate .",
     "build": "reai-app-i18n build .",
     "test:contract": "reai-app contract-test . --host-api 1.25",
-    "pack": "reai-app-i18n pack . --out files-1.2.0.reaiapp",
+    "pack": "reai-app-i18n pack . --out files-1.2.1-dev.1.reaiapp",
     "preview": "bun scripts/preview.ts"
   },
   "dependencies": {

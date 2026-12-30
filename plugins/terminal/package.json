@@ -1,6 +1,6 @@
 {
   "name": "reai-terminal-app",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,9 +12,9 @@
     "build": "bun scripts/sync-release-notes.ts && reai-app-i18n build .",
     "validate": "reai-app-i18n validate .",
     "test:contract": "reai-app contract-test . --host-api 1.25",
-    "pack": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --out terminal-1.0.5.reaiapp",
+    "pack": "bun scripts/sync-release-notes.ts && reai-app-i18n pack . --out terminal-1.0.7.reaiapp",
     "check:submission": "reai-app-i18n submission check .",
-    "pack:submission": "bun scripts/sync-release-notes.ts && reai-app-i18n submission pack . --out terminal-1.0.5-submission.reaiapp",
+    "pack:submission": "bun scripts/sync-release-notes.ts && reai-app-i18n submission pack . --out terminal-1.0.7-submission.reaiapp",
     "sync:notes": "bun scripts/sync-release-notes.ts"
   },
   "dependencies": {

@@ -6,5 +6,15 @@
     "sidebarLabel": "Text Editor",
     "pickWorkspaceLabel": "Open local workspace folder",
     "pickWorkspaceText": "Open folder"
+  },
+  "settings": {
+    "title": "Settings",
+    "close": "Close",
+    "version": "Version {version}",
+    "viewNotes": "View release notes for {version}",
+    "about": "About this plugin",
+    "aboutName": "About {name}",
+    "retry": "Could not open the browser. Try again or copy this address.",
+    "unavailable": "Release notes unavailable for this version."
   }
 }
