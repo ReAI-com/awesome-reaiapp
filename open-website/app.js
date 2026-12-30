@@ -1,8 +1,12 @@
-import {fetchPublicCatalog,publicDetail} from "/public-catalog.js";
+import {fetchPublicCatalog,publicDetail,featuredPlugins,publicLogState} from "/public-catalog.js";
 import {t,localeFromPath,localizedPath,localizeHtml} from "/i18n.js";
 const locale=localeFromPath(location.pathname);
 const text=(key,values={})=>t(key,values,locale);
-const appIdFromPath=()=>{const parts=location.pathname.split("/");return parts[parts.indexOf("apps")+1];};
+function appIdFromPath() {
+  const id=location.pathname.match(/^\/(?:en\/)?apps\/([^/]+)/)?.[1];
+  if (!id) return '';
+  try { return decodeURIComponent(id); } catch { return ''; }
+}
 function updateLanguageLinks(){document.querySelectorAll("[data-language-switch]").forEach(a=>{a.href=localizedPath(location.pathname+location.search+location.hash,a.dataset.languageSwitch);});}
 updateLanguageLinks();
 document.querySelectorAll("[data-language-switch]").forEach(a=>a.addEventListener("click",()=>{try{
@@ -20,7 +24,6 @@ try {
 // 构建期公开快照用于首屏；每次打开匿名刷新公开目录。
 let plugins = window.REAI_CATALOG ?? [];
 let catalogState = text("catalog.snapshot");
-const featuredSlugs = ['voice', 'browser', 'terminal', 'code-worker', 'agents-tasks', 'text-editor'];
 const grid = document.querySelector('#plugin-grid');
 const search = document.querySelector('#plugin-search');
 const status = document.querySelector('#search-status');
@@ -36,18 +39,32 @@ function node(tag, className, text) {
   if (text !== undefined) element.textContent = text;
   return element;
 }
+function iconPlaceholder() {
+  const icon=node('span','plugin-icon-placeholder','＋');
+  icon.setAttribute('aria-hidden','true');
+  return icon;
+}
+// Static images can finish before the module runs. Also handle cards added by later refreshes.
+const catalogIcons='.plugin-top > img, .app-heading > img';
+document.addEventListener('error',event=>{
+  if(event.target instanceof HTMLImageElement && event.target.matches(catalogIcons)) event.target.replaceWith(iconPlaceholder());
+},true);
+document.querySelectorAll(catalogIcons).forEach(img=>{
+  if(img.complete && !img.naturalWidth) img.replaceWith(iconPlaceholder());
+});
 function renderPlugins() {
   if (!grid || !search) return;
   const query = search.value.trim().toLocaleLowerCase();
-  let matches = plugins.filter(p => (category === 'all' || p.category === category) && `${p.name} ${p.appId} ${p.description} ${p.label} ${p.slug}`.toLocaleLowerCase().includes(query));
-  if (!grid.hasAttribute('data-full-catalog') && !query && category === 'all') matches = [...featuredSlugs.map(slug => matches.find(p => p.slug === slug)).filter(Boolean),...matches.filter(p=>!featuredSlugs.includes(p.slug))].slice(0,6);
+  let matches = plugins.filter(p => (category === 'all' || p.category === category) && `${p.name} ${p.appId} ${p.description} ${p.label} ${text('category.'+p.category)} ${p.slug}`.toLocaleLowerCase().includes(query));
+  if (!grid.hasAttribute('data-full-catalog') && !query && category === 'all') matches = featuredPlugins(matches);
   grid.replaceChildren();
   for (const p of matches) {
     const card = node('a', 'plugin-card');
     card.href = localizedPath(`/apps/${encodeURIComponent(p.appId)}/`,locale);
     card.setAttribute('aria-label', locale==="en" ? `View ${p.name}` : `查看${p.name}`);
     const top = node('div', 'plugin-top');
-    const img = p.icon ? node('img') : node('span','plugin-icon-placeholder','＋'); if(p.icon){img.src = p.icon; img.alt = ''; img.width = 42; img.height = 42;}
+    const img = p.icon ? node('img') : iconPlaceholder();
+    if(p.icon){img.referrerPolicy='no-referrer'; img.src = p.icon; img.alt = ''; img.width = 42; img.height = 42;}
     const title = node('div'); title.append(node('h3', '', p.name), node('small', '', p.developerName));
     const arrow = node('span', 'card-arrow', '↗'); arrow.setAttribute('aria-hidden', 'true');
     top.append(img, title, arrow);
@@ -73,26 +90,20 @@ if (grid) {
   });
   renderPlugins();
 }
-const versionResult = document.querySelector('.version-result');
-if (versionResult) {
-  const version = params.get('version') ?? versionResult.dataset.currentVersion;
-  document.querySelector('#requested-version').textContent = version;
-  document.querySelector('#version-query').value = version;
-  const entries = [...document.querySelectorAll('[data-version]')];
-  const entry = entries.find(item => item.dataset.version === version);
-  document.querySelector('#version-message').textContent = text(entry ? 'log.record' : 'log.missing');
-  if (entry) entry.classList.add('selected-release');
-}
-
 const detailRoot = document.querySelector('[data-public-app]');
 const publicNotice = document.querySelector('[data-catalog-notice]');
 const logRoot = document.querySelector('[data-public-log]');
+const versionInput = document.querySelector('#version-query');
+let editingVersion = false;
+versionInput?.addEventListener('input',()=>{ editingVersion = true; });
 function renderPublicDetail() {
   if (!detailRoot) return;
   const appId=detailRoot.dataset.publicApp || appIdFromPath();
   const p=plugins.find(item=>item.appId===appId);
   detailRoot.innerHTML=localizeHtml(publicDetail(p),locale);
   document.title=`${p?.name ?? text('detail.intro')} · ReAI Open`;
+  const crumb = document.querySelector('.breadcrumbs a[href$="/apps/"] ~ [aria-current]');
+  if(crumb) crumb.textContent=p?.name ?? text('detail.intro');
   if(publicNotice) publicNotice.textContent=catalogState;
 }
 function renderPublicLog() {
@@ -101,12 +112,20 @@ function renderPublicLog() {
   const p=plugins.find(item=>item.appId===appId);
   document.querySelector('#public-log-title').textContent=`${p?.name ?? text('nav.apps')} ${text('log.title')}`;
   document.title=`${p?.name ?? text('nav.apps')} ${text('log.title')} · ReAI Open`;
-  const version=params.get('version') ?? p?.version ?? '';
-  document.querySelector('#requested-version').textContent=version || text('log.notPublic');
-  document.querySelector('#version-query').value=version;
-  if(!p) document.querySelector('#version-message').textContent=text('detail.notListed');
-  const back=document.querySelector('#public-log-back');
-  back.href=localizedPath(`/apps/${encodeURIComponent(appId)}/`,locale); back.textContent=locale==="en" ? `← Back to ${p?.name ?? text("detail.intro")}` : `← 返回${p?.name ?? text("detail.intro")}`;
+  const {version, message, entry}=publicLogState(p,params.get('version'),logRoot.querySelectorAll('[data-version]'));
+  logRoot.querySelector('#requested-version').textContent=version || text('log.notPublic');
+  if(!editingVersion) versionInput.value=version;
+  logRoot.querySelector('#version-message').textContent=text(message);
+  logRoot.querySelectorAll('[data-version]').forEach(node=>node.classList.toggle('selected-release',node===entry));
+  const href=localizedPath(`/apps/${encodeURIComponent(appId)}/`,locale);
+  const name=p?.name ?? text('detail.intro');
+  const back=logRoot.querySelector('#public-log-back');
+  back.href=href;
+  back.textContent=locale==="en" ? `← Back to ${name}` : `← 返回${name}`;
+  const crumb=logRoot.querySelector('.breadcrumbs a:last-of-type');
+  crumb.href=href;
+  crumb.textContent=name;
+  if(publicNotice) publicNotice.textContent=catalogState;
 }
 renderPublicDetail(); renderPublicLog();
 if(grid || detailRoot || logRoot) {

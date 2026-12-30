@@ -10,7 +10,6 @@ const categories = {
   'pi-agent': 'agent', 'dsh-agent': 'agent', 'codex-app': 'agent', 'codex-link': 'developer',
   'terminal': 'developer', 'computer': 'system', 'device-doctor': 'system',
 };
-export const featured = ['voice', 'browser', 'terminal', 'code-worker', 'agents-tasks', 'text-editor'];
 
 export const cases = [
   { slug: 'writing', category: '内容创作', title: '说出来，再把它打磨好。', description: '用语音捕捉想法，在编辑器里整理成文。', plugins: ['voice', 'text-editor'], className: 'writing-art', short: 'Voice + Editor', headline: '把刚才的想法，变成下一步行动。',

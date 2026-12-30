@@ -4,7 +4,7 @@ import {esc} from './templates.mjs';
 
 export function heroPreview(catalog,version) {
   const available=previews.filter(p=>catalog.some(app=>app.appId===p.appId));
-  if(!available.length) return `<div class="hero-copy"><h1>让好工具，<br><span>接住每一个想法。</span></h1><a class="home-button" href="/apps/">探索插件 <span aria-hidden="true">↗</span></a></div>`;
+  if(!available.length) return `<div class="hero-copy"><h1 id="hero-title">让好工具，<br><span>接住每一个想法。</span></h1><a class="home-button" href="/apps/">探索插件 <span aria-hidden="true">↗</span></a></div>`;
   const active=available[0],text=s=>esc(t(s,{},'zh'));
   return `<div class="preview-picker"><p>${text('home.preview.pick')}</p><div class="preview-tabs" role="tablist" aria-label="${text('home.preview.choose')}">${available.map((p,index)=>{
     const app=catalog.find(app=>app.appId===p.appId);

@@ -173,11 +173,28 @@ await mkdir(DEST, { recursive: true });
 
 const entries = await readdir(SRC, { withFileTypes: true });
 // Repository operations guides do not belong to the plugin documentation site.
-const repositoryGuides = new Set(["deployment-status.md", "worktree-workflow.md"]);
+const repositoryGuides = new Set([
+  "deployment-status.md",
+  "worktree-workflow.md",
+  "2026-12-09-agent-context-audit-log.md",
+]);
 const docs = entries.filter((e) => e.isFile() && e.name.endsWith(".md") && !repositoryGuides.has(e.name));
 const mdBasenames = new Set(docs.map((d) => d.name));
 
 const problems = [];
+// The locale switcher keeps the page path. Require a counterpart in both directions.
+const englishSource = join(SRC, "en");
+const guides = (await readdir(englishSource, { withFileTypes: true }))
+  .filter((entry) => entry.isFile() && entry.name.endsWith(".md"));
+const aliases = new Map([["README.md", "index.md"], ["CHANGELOG.md", "changelog.md"]]);
+const routes = new Set(docs.map(({ name }) => aliases.get(name) ?? name));
+const englishRoutes = new Set(guides.map(({ name }) => name));
+for (const route of routes) {
+  if (!englishRoutes.has(route)) problems.push(`缺少英文阅读指南 en/${route}`);
+}
+for (const route of englishRoutes) {
+  if (!routes.has(route)) problems.push(`en/${route} 缺少对应的中文文档`);
+}
 let degraded = 0;
 
 for (const doc of docs) {
@@ -194,16 +211,14 @@ for (const doc of docs) {
 }
 
 if (problems.length > 0) {
-  console.error("❌ 发现未被改写规则覆盖的仓库相对链接，发布到站上会变成死链：");
+  console.error("文档同步失败，以下链接或语言切换目标不存在");
   for (const p of problems) console.error(`   ${p}`);
-  console.error("   要么给 UNPUBLISHED 补规则，要么把被引用的文件一并公开托管。");
   process.exit(1);
 }
 
 // English reading guides use explicit site routes; VitePress validates their links.
-const englishSource=join(SRC,'en');
-await mkdir(join(DEST,'en'),{recursive:true});
-for(const entry of await readdir(englishSource,{withFileTypes:true})) {
-  if(entry.isFile() && entry.name.endsWith('.md')) await writeFile(join(DEST,'en',entry.name),await readFile(join(englishSource,entry.name),'utf8'));
+await mkdir(join(DEST, "en"), { recursive: true });
+for (const { name } of guides) {
+  await writeFile(join(DEST, "en", name), await readFile(join(englishSource, name), "utf8"));
 }
 console.log(`已同步 ${docs.length} 篇文档（${degraded} 篇改写了站上打不开的链接）`);

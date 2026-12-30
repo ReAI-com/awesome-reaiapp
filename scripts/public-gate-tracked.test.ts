@@ -50,6 +50,25 @@ describe("public-gate-tracked", () => {
     expect(result.output).toContain("link.txt [symlink]");
   });
 
+  test("根规则别名只允许索引与工作区同时精确指向受跟踪的 AGENTS.md", () => {
+    const root = repo({ "AGENTS.md": "guide", "other.md": "other" });
+    const alias = join(root, "CLAUDE.md");
+    symlinkSync("AGENTS.md", alias);
+    const stage = () => spawnSync("git", ["add", "CLAUDE.md"], { cwd: root });
+    stage();
+    expect(run(root).status).toBe(0);
+    rmSync(alias);
+    symlinkSync("other.md", alias);
+    expect(run(root).output).toContain("CLAUDE.md [symlink]");
+    stage();
+    rmSync(alias);
+    symlinkSync("AGENTS.md", alias);
+    expect(run(root).output).toContain("CLAUDE.md [symlink]");
+    stage();
+    spawnSync("git", ["rm", "--cached", "AGENTS.md"], { cwd: root });
+    expect(run(root).output).toContain("CLAUDE.md [symlink]");
+  });
+
   test("非 Git 目录按输入错误退出 2", () => {
     const root = mkdtempSync(join(tmpdir(), "gate-tracked-nogit-"));
     roots.push(root);
