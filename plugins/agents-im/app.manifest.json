@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.agents-im",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisherId": "reai",
   "name": "Agents · IM",
   "description": "人和 Agent 都是一等账号的 ni-chat IM 客户端（协议预览）",

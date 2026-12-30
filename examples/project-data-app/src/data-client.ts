@@ -46,12 +46,12 @@ function jsonData(data: Record<string, unknown>) {
   const text = JSON.stringify(data); if (new TextEncoder().encode(text).length > 64 * 1024) throw inputError(); return text;
 }
 function invalid(uncertain = false): never { throw new DataError("DATA_RESPONSE_INVALID", 0, uncertain); }
-function row(value: unknown, selection: Selection, id?: string, uncertain = false): ProjectRow {
+function row(value: unknown, selection: Selection, id?: string, context: "active" | "trash" | "write" = "active"): ProjectRow {
   if (!object(value) || typeof value.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value.id)
     || value.project_id !== selection.projectId || value.collection_id !== selection.collectionId || (id && value.id !== id)
     || !object(value.data) || typeof value.team_id !== "string" || typeof value.owner_user_id !== "string"
     || typeof value.created_at !== "string" || typeof value.updated_at !== "string"
-    || !(value.deleted_at === null || typeof value.deleted_at === "string")) invalid(uncertain);
+    || (context === "trash" ? typeof value.deleted_at !== "string" || !value.deleted_at : value.deleted_at !== null)) invalid(context === "write");
   return value as unknown as ProjectRow;
 }
 function field(value: unknown, depth = 0): value is FieldSchema {
@@ -114,7 +114,7 @@ export function createDataClient(http: Pick<AppContext["http"], "fetch">): DataC
   async function trash(selection: Selection, signal?: AbortSignal) {
     const base = selected(selection); const value = await request(`${base}/trash?${new URLSearchParams({ collectionId: selection.collectionId })}`, "GET", undefined, signal);
     if (!object(value) || !Array.isArray(value.data)) invalid();
-    return value.data.map(item => { const result = row(item, selection); if (result.deleted_at === null) invalid(); return result; });
+    return value.data.map(item => row(item, selection, undefined, "trash"));
   }
   return {
     async collections(projectId, signal) {
@@ -128,7 +128,7 @@ export function createDataClient(http: Pick<AppContext["http"], "fetch">): DataC
       const query = new URLSearchParams({ collectionId: selection.collectionId, page: String(page), pageSize: String(pageSize), sort: "created_at", order: "desc" });
       const value = await request(`${base}?${query}`, "GET", undefined, signal);
       if (!object(value) || !Array.isArray(value.data) || !integer(value.total) || value.page !== page || value.pageSize !== pageSize || value.totalPages !== Math.ceil(value.total / pageSize) || value.data.length > pageSize || value.data.length > value.total) invalid();
-      return { data: value.data.map(item => { const result = row(item, selection); if (result.deleted_at !== null) invalid(); return result; }), total: value.total, page, pageSize, totalPages: value.totalPages as number };
+      return { data: value.data.map(item => row(item, selection)), total: value.total, page, pageSize, totalPages: value.totalPages as number };
     },
     trash,
     async count(selection, signal) {
@@ -138,12 +138,12 @@ export function createDataClient(http: Pick<AppContext["http"], "fetch">): DataC
     read,
     async create(selection, data, signal) {
       const base = selected(selection); const encoded = jsonData(data); await safeTable(selection, signal);
-      return row(await request(base, "POST", `{"collectionId":${JSON.stringify(selection.collectionId)},"data":${encoded}}`, signal), selection, undefined, true);
+      return row(await request(base, "POST", `{"collectionId":${JSON.stringify(selection.collectionId)},"data":${encoded}}`, signal), selection, undefined, "write");
     },
     async update(selection, id, data, signal) {
       const base = selected(selection); identifier(id); const encoded = jsonData(data);
       await safeTable(selection, signal); await read(selection, id, signal);
-      return row(await request(`${base}/${id}`, "PATCH", `{"data":${encoded}}`, signal), selection, id, true);
+      return row(await request(`${base}/${id}`, "PATCH", `{"data":${encoded}}`, signal), selection, id, "write");
     },
     async remove(selection, id, signal) {
       const base = selected(selection); identifier(id); await safeTable(selection, signal); await read(selection, id, signal);
@@ -156,7 +156,7 @@ export function createDataClient(http: Pick<AppContext["http"], "fetch">): DataC
       // Preserve that backend response instead of inventing a local 410 from schema's 404.
       try { await safeTable(selection, signal); } catch (error) { if (!(error instanceof DataError && error.status === 404)) throw error; }
       if (!(await trash(selection, signal)).some(item => item.id === id)) throw new DataError("DATA_ROW_NOT_IN_TRASH", 404);
-      return row(await request(`${base}/${id}/restore`, "POST", undefined, signal), selection, id, true);
+      return row(await request(`${base}/${id}/restore`, "POST", undefined, signal), selection, id, "write");
     },
   };
 }

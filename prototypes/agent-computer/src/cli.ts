@@ -16,7 +16,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AgentComputer } from "./agent-computer";
@@ -84,10 +84,10 @@ async function call(method: string, params: unknown = {}) {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  // 只有 serve / provision 需要准备目录；stop、status 等不依赖导出目录，避免目录问题挡住紧急停止。
+  // 只有 serve / provision / adopt 需要准备目录；stop、status 等不依赖导出目录，避免目录问题挡住紧急停止。
   const prepare = async () => {
     await mkdir(home, { recursive: true, mode: 0o700 });
-    await chmod(home, 0o700);
+    await assertPrivateHome();
     for (const dir of [shares.inbox, shares.outbox, ...allowed]) await mkdir(dir, { recursive: true });
   };
 

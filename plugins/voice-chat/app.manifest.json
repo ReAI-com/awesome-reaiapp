@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.reai.voice-chat",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisherId": "52afa2f4-1e4c-4fca-b43f-2e5585c025eb",
   "oauthAppId": "1Y2RO97V5d1r4FDhyHqsm5DwMyMcPzm2",
   "name": "语音对话",

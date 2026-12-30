@@ -2890,3 +2890,43 @@ describe("中栏拖宽手柄（A4-5，对照稿 alResize/makeResizer）", () => 
     expect(localStorage.getItem("ni-chat.sidebarWidth")).toBeNull();
   });
 });
+
+test("不同会话复用相同消息编号时，提前收到的更新不能串到别的会话", () => {
+  const coordinator = new NiChatStateCoordinator({ ...createMockNiChatState(), messagesByConversation: {} });
+  const first = message({ id: "same", conversationId: "human-agent", senderId: "agent-coder" });
+  const second = message({ id: "same", conversationId: "human-human", senderId: "human-alice" });
+  coordinator.apply({ type: "message.updated", message: { ...first, revision: 2 } });
+  coordinator.apply({ type: "message.created", message: second });
+  coordinator.apply({ type: "message.created", message: first });
+  expect(coordinator.current.messagesByConversation["human-human"]?.[0]?.conversationId).toBe("human-human");
+  expect(coordinator.current.messagesByConversation["human-agent"]?.[0]?.revision).toBe(2);
+});
+
+test("回执到达前重复提交只发一次，成功后保留刚输入的下一条草稿", async () => {
+  const root = document.createElement("main");
+  document.body.append(root);
+  const adapter = createMockNiChatAdapter(createMockNiChatState());
+  let release!: () => void;
+  let sent = 0;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  adapter.sendMessage = async () => {
+    sent++;
+    await wait;
+    return message({ id: "sent", conversationId: "human-human", senderId: "me" });
+  };
+  const view = await mountNiChatView(root, { adapter });
+  root.querySelector<HTMLButtonElement>('[data-conversation-id="human-human"]')!.click();
+  const input = root.querySelector<HTMLTextAreaElement>(".ni-composer-input")!;
+  const form = root.querySelector<HTMLFormElement>(".ni-composer-form")!;
+  input.value = "第一条";
+  input.dispatchEvent(new Event("input"));
+  form.dispatchEvent(new Event("submit"));
+  form.dispatchEvent(new Event("submit"));
+  input.value = "第二条";
+  input.dispatchEvent(new Event("input"));
+  release();
+  await flushRender();
+  expect(sent).toBe(1);
+  expect(root.querySelector<HTMLTextAreaElement>(".ni-composer-input")!.value).toBe("第二条");
+  view.dispose();
+});

@@ -123,6 +123,7 @@ describe("公开 run HTTP/OAuth 合同（合成 fixture）", () => {
     await expect(body({}).create("doc", {}, "key")).rejects.toMatchObject({ code: "WORKFLOW_RESPONSE_INVALID", uncertain: true });
     await expect(body({ id: "other", status: "running", data: {} }).read("run-1")).rejects.toMatchObject({ code: "WORKFLOW_RESPONSE_INVALID" });
     await expect(body({ ok: false, status: "cancelled" }).cancel("run-1")).rejects.toMatchObject({ code: "WORKFLOW_RESPONSE_INVALID" });
+    await expect(body({ ok: true, status: ["cancelled"] }).cancel("run-1")).rejects.toMatchObject({ code: "WORKFLOW_RESPONSE_INVALID", uncertain: true });
     await expect(body({ error: "insufficient_credits" }, 402).create("doc", {}, "key")).rejects.toMatchObject({ code: "insufficient_credits", status: 402 });
     const network = createRunClient({ fetch: async () => { throw { code: "NETWORK_TIMEOUT" }; } });
     await expect(network.create("doc", {}, "key")).rejects.toMatchObject({ code: "NETWORK_TIMEOUT", uncertain: true });

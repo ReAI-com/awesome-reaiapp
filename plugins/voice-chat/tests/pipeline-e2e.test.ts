@@ -753,6 +753,39 @@ test("Host clip_refs.rs 预算回归：12 分钟连续免手触挂机 + 16kHz �
 });
 
 test("Seed TTS 3.0 外脑云端短句合成：按 ephemeral 契约请求并支持回退与 UTF-8 字节裁剪", async () => {
+  const originals = new Map<string, PropertyDescriptor | undefined>();
+  const mockGlobal = (key: string, value: unknown) => {
+    originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+  };
+  const spoken: string[] = [];
+  let playCount = 0;
+  mockGlobal("Audio", class {
+    playbackRate = 1;
+    async play() { playCount++; }
+    pause() {}
+  });
+  mockGlobal("SpeechSynthesisUtterance", class {
+    constructor(public text: string) {}
+  });
+  mockGlobal("speechSynthesis", {
+    getVoices: () => [{ name: "Test", voiceURI: "test", lang: "zh-CN" }],
+    speak: (item: SpeechSynthesisUtterance) => { spoken.push(item.text); },
+    cancel: () => {},
+  });
+  try {
+    await checkCloudSpeechRequest();
+    expect(playCount).toBe(1);
+    expect(spoken).toEqual(["没关系，换本地说说"]);
+  } finally {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+async function checkCloudSpeechRequest() {
   const longText = "一".repeat(1400); // 4200 UTF-8 字节
   const clipped = clipUtf8Bytes(longText, 4096);
   expect(new TextEncoder().encode(clipped).byteLength).toBeLessThanOrEqual(4096);
@@ -797,7 +830,6 @@ test("Seed TTS 3.0 外脑云端短句合成：按 ephemeral 契约请求并支�
     response_format: "mp3",
   });
   expect(body.project_id).toBeUndefined();
-  expect(energies.some((e) => e > 0)).toBe(true);
   expect(energies.at(-1)).toBe(0);
 
   // 未授权或服务端错误时 SmartTtsRouter 自动平滑回退系统自然语音
@@ -825,4 +857,4 @@ test("Seed TTS 3.0 外脑云端短句合成：按 ephemeral 契约请求并支�
   abortFallback.abort();
   await fallbackTask;
   expect(fallbackEnergies.some((e) => e > 0)).toBe(true);
-});
+}

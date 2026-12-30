@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Outbox } from "../src/outbox";
@@ -124,6 +124,23 @@ describe("Outbox", () => {
     expect(await outbox.list()).toEqual([]);
     await writeFile(join(stage, "a.txt"), "y");
     expect((await outbox.list()).map((c) => c.path)).toEqual(["a.txt"]);
+  });
+
+  test("文件等长改写并恢复修改时间后，重新列出不得沿用已拒绝版本的摘要", async () => {
+    const path = join(stage, "a.txt");
+    const fixed = new Date("2026-01-01T00:00:00Z");
+    await writeFile(path, "old");
+    await utimes(path, fixed, fixed);
+    const [old] = await outbox.list();
+    await outbox.reject({ candidateId: old!.id, sha256: old!.sha256 });
+    await Bun.sleep(10);
+    await writeFile(path, "new");
+    await utimes(path, fixed, fixed);
+    const [updated] = await outbox.list();
+    expect(updated?.path).toBe("a.txt");
+    expect(updated!.sha256).not.toBe(old!.sha256);
+    const result = await outbox.approve({ candidateId: updated!.id, sha256: updated!.sha256, targetDir: target });
+    expect(await readFile(result.path, "utf8")).toBe("new");
   });
 
   test("列出后把文件换成指向宿主的链接：导出被拒", async () => {

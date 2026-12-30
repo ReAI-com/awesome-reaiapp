@@ -124,6 +124,9 @@ export function mountVoiceStageView(
     if (snap.statusCode === "LOCAL_STT_MODEL_UNAVAILABLE" && snap.orbState === "idle") {
       return messages.t("stage.sttModelNeeded");
     }
+    if (snap.statusCode === "TTS_PLAYBACK_FAILED" && snap.orbState === "idle") {
+      return messages.t("stage.ttsPlaybackFailed");
+    }
     if (snap.statusCode && snap.orbState === "idle") {
       return snap.statusDetail || messages.t("stage.errorRetry");
     }

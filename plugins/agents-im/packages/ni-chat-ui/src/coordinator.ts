@@ -121,9 +121,10 @@ export class NiChatStateCoordinator {
     }
     const list = this.state.messagesByConversation[incoming.conversationId] ?? [];
     const existingIndex = list.findIndex((message) => message.id === incoming.id);
-    const pending = this.pendingUpdates.get(incoming.id);
+    const pendingKey = JSON.stringify([incoming.conversationId, incoming.id]);
+    const pending = this.pendingUpdates.get(pendingKey);
     const winner = pending && pending.revision > incoming.revision ? pending : incoming;
-    this.pendingUpdates.delete(incoming.id);
+    this.pendingUpdates.delete(pendingKey);
     if (existingIndex < 0) {
       list.push(structuredClone(winner));
       list.sort((left, right) => left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0);
@@ -146,9 +147,10 @@ export class NiChatStateCoordinator {
     const list = this.state.messagesByConversation[incoming.conversationId] ?? [];
     const existingIndex = list.findIndex((message) => message.id === incoming.id);
     if (existingIndex < 0) {
-      const pending = this.pendingUpdates.get(incoming.id);
+      const pendingKey = JSON.stringify([incoming.conversationId, incoming.id]);
+      const pending = this.pendingUpdates.get(pendingKey);
       if (!pending || incoming.revision > pending.revision) {
-        this.pendingUpdates.set(incoming.id, structuredClone(incoming));
+        this.pendingUpdates.set(pendingKey, structuredClone(incoming));
         if (this.pendingUpdates.size > MAX_PENDING_MESSAGE_UPDATES) {
           const oldest = this.pendingUpdates.keys().next().value;
           if (oldest) this.pendingUpdates.delete(oldest);

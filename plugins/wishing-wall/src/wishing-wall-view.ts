@@ -230,8 +230,8 @@ export function mountWishingWallView(
     const len = textarea.value.length;
     counter.textContent = len + "/" + MAX_WISH_CHARS;
     counter.classList.toggle("is-over", len > MAX_WISH_CHARS);
-    postBtn.disabled = !localWishesLoaded || textarea.value.trim().length < MIN_CHARS;
-    if (localWishesLoaded) {
+    postBtn.disabled = postBusy || !localWishesLoaded || textarea.value.trim().length < MIN_CHARS;
+    if (localWishesLoaded && !postBusy) {
       saveFeedback.textContent = "";
       saveFeedback.classList.remove("is-error");
     }
@@ -265,12 +265,21 @@ export function mountWishingWallView(
     saveFeedback.classList.remove("is-error");
     const nickname = nickInput.value.trim();
     const detail = detailInput.value.trim();
+    const submittedCategory = category;
+    const clearSubmittedText = () => {
+      if (textarea.value.trim() !== text || detailInput.value.trim() !== detail
+        || category !== submittedCategory || nickInput.value.trim() !== nickname) return;
+      textarea.value = "";
+      detailInput.value = "";
+      counter.textContent = "0/" + MAX_WISH_CHARS;
+      detailCounter.textContent = "0/" + MAX_DETAIL_CHARS;
+    };
 
     const saveLocal = async (reason: string): Promise<void> => {
       const wish: Wish = {
         id: "w_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         text,
-        category,
+        category: submittedCategory,
         nickname: nickname || "匿名（本地）",
         tone: TONES[Math.floor(Math.random() * TONES.length)] as Tone,
         rotate: (Math.random() * 5 - 2.5).toFixed(1),
@@ -281,10 +290,7 @@ export function mountWishingWallView(
         await saveWishes([wish, ...wishes]);
         wishes.unshift(wish);
         renderWall();
-        textarea.value = "";
-        detailInput.value = "";
-        counter.textContent = "0/" + MAX_WISH_CHARS;
-        detailCounter.textContent = "0/" + MAX_DETAIL_CHARS;
+        clearSubmittedText();
         saveFeedback.textContent = `发布未成功（${reason}），已存为本地草稿`;
       } catch {
         saveFeedback.textContent = `发布未成功（${reason}），本地保存也失败了，内容仍在输入框`;
@@ -293,7 +299,7 @@ export function mountWishingWallView(
     };
 
     try {
-      const body: Record<string, string> = { text, category };
+      const body: Record<string, string> = { text, category: submittedCategory };
       // 墙站落款契约 2–24 字：不足 2 字不发送（墙站回退账号昵称），本地草稿不受影响
       if (nickname && nickname.length >= 2) body.nickname = nickname;
       if (detail && detail.length >= MIN_CHARS) body.detail = detail;
@@ -306,7 +312,7 @@ export function mountWishingWallView(
         const wish: Wish = {
           id: "remote_" + (data?.wish?.id || Date.now()),
           text,
-          category,
+          category: submittedCategory,
           nickname: data?.wish?.author?.zh || nickname || "我",
           tone: (TONES.includes(data?.wish?.tone as Tone) ? data?.wish?.tone : "lime") as Tone,
           rotate: String(data?.wish?.rotate ?? 0),
@@ -317,10 +323,7 @@ export function mountWishingWallView(
         };
         remoteWishes.unshift(wish);
         renderWall();
-        textarea.value = "";
-        detailInput.value = "";
-        counter.textContent = "0/" + MAX_WISH_CHARS;
-        detailCounter.textContent = "0/" + MAX_DETAIL_CHARS;
+        clearSubmittedText();
         saveFeedback.textContent = "已发布到墙站 ✦";
       } else {
         // 业务约束按错误码区分（墙站契约 v0.3.3）
@@ -346,7 +349,7 @@ export function mountWishingWallView(
     } finally {
       postBusy = false;
       postBtn.disabled = textarea.value.trim().length < MIN_CHARS;
-      if (!wallError) textarea.focus();
+      if (!disposed && document.activeElement === postBtn) textarea.focus();
     }
   });
 
@@ -523,13 +526,16 @@ export function mountWishingWallView(
       };
       updateSupportUI(w.supported || false, w.supportCount || 0);
       supportBtn.append(el("span", "", "✦"), document.createTextNode(" "), supportCountEl);
+      const supportFeedback = el("span", "ww-save-feedback");
+      supportFeedback.setAttribute("role", "status");
       supportBtn.addEventListener("click", async () => {
         supportBtn.disabled = true;
         // 乐观更新
         const wasSupported = supportBtn.classList.contains("is-active");
+        supportFeedback.textContent = "";
         updateSupportUI(!wasSupported, (w.supportCount || 0) + (wasSupported ? -1 : 1));
         try {
-          const res = await wallWrite(`/api/wishes/${wishId}/supports`);
+          const res = await wallWrite(`/api/wishes/${encodeURIComponent(wishId)}/supports`);
           if (res.ok) {
             const data = await res.json().catch(() => null) as { supported?: boolean; count?: number } | null;
             w.supported = data?.supported ?? !wasSupported;
@@ -537,16 +543,17 @@ export function mountWishingWallView(
             updateSupportUI(w.supported, w.supportCount);
             renderWall();
           } else {
-            // 回滚（429 限流 / 其他失败）
+            supportFeedback.textContent = res.status === 429 ? "操作频繁，请稍后重试" : "共鸣未成功，请重试";
             updateSupportUI(wasSupported, w.supportCount || 0);
           }
         } catch {
+          supportFeedback.textContent = "共鸣未成功，请重试";
           updateSupportUI(wasSupported, w.supportCount || 0);
         } finally {
           supportBtn.disabled = false;
         }
       });
-      foot.append(supportBtn);
+      foot.append(supportFeedback, supportBtn);
     }
     panel.append(foot);
 
@@ -632,7 +639,7 @@ export function mountWishingWallView(
   async function ensureSession(): Promise<boolean> {
     if (disposed) return false;
     const assertion = await getWallAssertion();
-    if (!assertion) {
+    if (disposed || !assertion) {
       sessionReady = false;
       return false; // 平台身份链路未就绪 → 写请求降级为本地草稿
     }
@@ -642,13 +649,14 @@ export function mountWishingWallView(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ assertion }),
       });
-      sessionReady = res.ok;
+      sessionReady = false;
       if (res.ok) {
         const data = await res.json().catch(() => null) as {
           authenticated?: boolean;
           user?: { displayName?: string };
         } | null;
-        if (data?.authenticated) {
+        if (!disposed && data?.authenticated === true) {
+          sessionReady = true;
           const user: SessionUser = {
             displayName: data.user?.displayName || "墙站用户",
             linkedAt: Date.now(),
@@ -659,7 +667,7 @@ export function mountWishingWallView(
           });
         }
       }
-      return res.ok;
+      return sessionReady;
     } catch {
       sessionReady = false;
       return false;
@@ -671,7 +679,7 @@ export function mountWishingWallView(
    * cookie 由 Host jar 自动携带——这里不碰任何 header。
    */
   async function wallWrite(path: string, body?: string): Promise<Response> {
-    if (!sessionReady && !(await ensureSession())) {
+    if (disposed || (!sessionReady && !(await ensureSession()))) {
       // 握手失败（断言链路未就绪/网络断/墙站不可用）：不发主请求，
       // 直接给个 503 语义的失败
       return new Response(null, { status: 503 });
@@ -717,16 +725,27 @@ export function mountWishingWallView(
   }
 
   async function loadWishes(): Promise<void> {
+    saveFeedback.textContent = "正在读取本机草稿…";
+    saveFeedback.classList.remove("is-error");
     try {
       const raw = await kvGetString(STORE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Wish[];
-        if (Array.isArray(parsed)) {
-          wishes.push(...parsed.filter((w) => w && w.id && w.text));
-        }
+      if (disposed) return;
+      const parsed: unknown = raw == null ? [] : JSON.parse(raw);
+      // 草稿不是可丢弃的缓存。读取失败时不能把空数组写回，也不能静默过滤坏记录。
+      if (!Array.isArray(parsed) || !parsed.every((wish) =>
+        typeof wish?.id === "string" && !!wish.id && typeof wish.text === "string" && !!wish.text)) {
+        throw new Error("Invalid drafts");
       }
+      wishes.push(...parsed);
     } catch {
-      // 损坏数据忽略，从空墙开始
+      if (disposed) return;
+      saveFeedback.textContent = "读取草稿失败。为保护已有草稿，暂时无法提交。";
+      saveFeedback.classList.add("is-error");
+      const retry = el("button", "ww-retry-drafts", "重新读取");
+      retry.type = "button";
+      retry.addEventListener("click", () => void loadWishes(), { once: true });
+      saveFeedback.append(retry);
+      return;
     }
     localWishesLoaded = true;
     postBtn.disabled = textarea.value.trim().length < MIN_CHARS;
@@ -748,12 +767,17 @@ export function mountWishingWallView(
   let loading = false;
 
   // ---- home 缓存（减少重复请求 + 离线兜底）----
+  function validRows(rows: unknown): boolean {
+    return Array.isArray(rows) && rows.every((row) => typeof row?.id === "string" && !!row.id);
+  }
+
   async function readHomeCache(): Promise<HomeCache | null> {
     try {
       const raw = await kvGetString(HOME_CACHE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as HomeCache;
-      if (!parsed || typeof parsed.cachedAt !== "number") return null;
+      if (!parsed || !Number.isFinite(parsed.cachedAt) || parsed.cachedAt > Date.now()
+        || !validRows(parsed.wishes) || !validRows(parsed.projects)) return null;
       return parsed;
     } catch {
       return null;
@@ -772,7 +796,10 @@ export function mountWishingWallView(
   // ---- 启动：缓存未过期则秒开、不请求；过期或无缓存才拉取 ----
   async function bootHome(): Promise<void> {
     if (disposed) return;
+    refreshBtn.disabled = true;
     const cached = await readHomeCache();
+    if (disposed) return;
+    refreshBtn.disabled = false;
     if (cached && Date.now() - cached.cachedAt <= HOME_CACHE_TTL) {
       // 缓存命中：直接渲染，不发请求
       remoteWishes.push(...cached.wishes.map(mapRemoteWish));
@@ -805,6 +832,9 @@ export function mountWishingWallView(
       if (!res.ok) throw new Error(`墙站返回 ${res.status}`);
       const data = (await res.json()) as HomeResponse;
       if (disposed) return;
+      if ((!data?.wishes && !data?.projects) || !validRows(data.wishes ?? []) || !validRows(data.projects ?? [])) {
+        throw new Error("墙站返回的数据不完整，请稍后重试");
+      }
       if (data.wishes) {
         remoteWishes.length = 0;
         remoteWishes.push(...data.wishes.map(mapRemoteWish));
@@ -819,6 +849,7 @@ export function mountWishingWallView(
       // 失败降级：已有数据则保留静默；否则用缓存兜底；都没有才报错
       if (remoteWishes.length === 0 && projects.length === 0) {
         const cached = await readHomeCache();
+        if (disposed) return;
         if (cached && (cached.wishes.length || cached.projects.length)) {
           remoteWishes.push(...cached.wishes.map(mapRemoteWish));
           projects.push(...cached.projects);

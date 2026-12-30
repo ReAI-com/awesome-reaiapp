@@ -1,7 +1,7 @@
 {
   "manifestVersion": "1.1",
   "appId": "com.example.workflow",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisherId": "example",
   "name": "工作流示例",
   "description": "使用插件自己的 HTTP OAuth 连接创建、读取、继续和取消工作流运行",

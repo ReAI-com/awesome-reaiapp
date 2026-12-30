@@ -89,14 +89,17 @@ export class TartProvider implements VmProvider {
 
   start(): Promise<DisplayEndpoint> {
     if (!this.starting) {
-      this.starting = this.enqueue(() => this.doStart()).finally(() => {
-        this.starting = null;
+      const starting = this.enqueue(() => this.doStart()).finally(() => {
+        if (this.starting === starting) this.starting = null;
       });
+      this.starting = starting;
     }
     return this.starting;
   }
 
   stop(timeoutMs = 60_000): Promise<{ forced: boolean }> {
+    // 关机是两轮启动之间的边界，后续请求不能复用关机前的端点。
+    this.starting = null;
     return this.enqueue(() => this.doStop(timeoutMs));
   }
 
@@ -136,6 +139,8 @@ export class TartProvider implements VmProvider {
 
   /** 客体的内网地址（供文字输入辅助使用）。 */
   async ip(): Promise<string> {
+    // provision 也可独立调用，不能假设此前已由 start 校验所有权。
+    await this.assertOwned();
     const result = await this.run(["ip", this.options.name, "--wait", "30"]);
     const ip = result.stdout.trim();
     if (result.code !== 0 || !/^[\d.]+$/.test(ip)) throw new ComputerError("DISPLAY_UNAVAILABLE", "拿不到客体的网络地址");

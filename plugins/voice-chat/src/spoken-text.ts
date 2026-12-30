@@ -10,7 +10,7 @@ export function sanitizeForSpeech(raw: string): string {
   text = text.replace(/<think>[\s\S]*?<\/think>/gi, " ");
   text = text.replace(/<think>[\s\S]*$/gi, " ");
   // 代码块替换为简短口语提示或移除语法包裹
-  text = text.replace(/```[\s\S]*?```/g, " ");
+  text = text.replace(/```[\s\S]*?(?:```|$)/g, " ");
   text = text.replace(/`([^`]+)`/g, "$1");
   // Markdown 链接保留可读文字
   text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
@@ -53,6 +53,10 @@ export class ClauseStreamBuffer {
     if (/<think>/i.test(this.pending)) {
       this.pending = this.pending.replace(/<think>[\s\S]*?<\/think>/gi, "");
     }
+
+    // 先去掉完整代码块。遇到分批到达的围栏时保留缓冲，防止按代码内标点提前播报。
+    this.pending = this.pending.replace(/```[\s\S]*?```/g, " ");
+    if (this.pending.includes("```")) return [];
 
     const out: string[] = [];
     for (;;) {
@@ -107,19 +111,23 @@ export class ClauseStreamBuffer {
   }
 }
 
+function compactTranscript(text: string): string {
+  return text.replace(/[\p{P}\p{S}\s]/gu, "").toLowerCase();
+}
+
 const NOISE_HALLUCINATIONS = new Set([
   "字幕由amara.org社区提供",
   "谢谢大家",
   "感谢观看",
   "字幕制作",
   "thank you for watching",
-]);
+].map(compactTranscript));
 
 /** 判断本地 STT 转写结果是否为有效人声语义（过滤空白、纯标点与常见静音幻觉）。 */
 export function isMeaningfulTranscript(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
-  const compact = trimmed.replace(/[\p{P}\p{S}\s]/gu, "").toLowerCase();
+  const compact = compactTranscript(trimmed);
   if (!compact) return false;
   if (NOISE_HALLUCINATIONS.has(compact)) return false;
   return true;

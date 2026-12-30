@@ -1,3 +1,4 @@
+import { mountSettings } from "./settings";
 /**
  * Agents · 任务 —— 插件入口。
  *
@@ -36,6 +37,7 @@ export function tasksIntentFrom(value: unknown): TasksIntent | undefined {
 export default defineApp({
   async activate(ctx) {
     ctx.surfaces.register("main", async (surface) => {
+      let stopSettings: (() => void) | undefined;
       let view: TasksView | undefined;
       /* B6-26 门控：问一次 Host「ni.chat 装没装」。失败（能力不可用、Host 更老）
          就沿用上一次的结果——「读不到」不等于「没装」，不能把入口凭空藏掉；
@@ -79,14 +81,17 @@ export default defineApp({
         };
         applyIntent(surface.initialIntent);
         surface.onIntent(applyIntent);
+        stopSettings = mountSettings(surface.root, ctx);
         surface.ready();
         void refreshAgentsImAvailability();
       } catch (cause) {
+        stopSettings?.();
         view?.dispose();
         surface.fail(new Error("Agents · 任务界面起不来", { cause }));
         return;
       }
       return () => {
+        stopSettings?.();
         view?.dispose();
       };
     });

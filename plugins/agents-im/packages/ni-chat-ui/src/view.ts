@@ -340,6 +340,8 @@ export async function mountNiChatView(root: HTMLElement, options: NiChatViewOpti
   let disposed = false;
   let sendError = "";
   const drafts = new Map<string, string>();
+  const pendingSends = new Set<string>();
+  const messageErrors = new Map<string, string>();
   const interactionDrafts = new Map<string, string>();
   const replyByConversation = new Map<string, ReplyReference>();
   const mentionsByConversation = new Map<string, MentionRef[]>();
@@ -1554,10 +1556,17 @@ export async function mountNiChatView(root: HTMLElement, options: NiChatViewOpti
       });
       const send = button("ni-composer-send", "发送");
       send.type = "submit";
+      send.disabled = pendingSends.has(conversation.id);
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const text = input.value.trim();
-        if (!text) return;
+        const originalDraft = input.value;
+        const text = originalDraft.trim();
+        if (!text || disposed || pendingSends.has(conversation.id)) return;
+        drafts.set(conversation.id, originalDraft);
+        const replyTo = replyByConversation.get(conversation.id);
+        const mentions = mentionsByConversation.get(conversation.id);
+        pendingSends.add(conversation.id);
+        messageErrors.delete(conversation.id);
         send.disabled = true;
         sendError = "";
         /* 附件快照在发送那一刻算（对照稿「今天那部分实时算」的语义）：范围档
@@ -1586,23 +1595,28 @@ export async function mountNiChatView(root: HTMLElement, options: NiChatViewOpti
           await options.adapter.sendMessage({
             conversationId: conversation.id,
             text,
-            replyTo: replyByConversation.get(conversation.id),
-            mentions: mentionsByConversation.get(conversation.id),
+            replyTo,
+            mentions,
             attachments: attachmentRefs.length ? attachmentRefs : undefined,
           });
-          drafts.set(conversation.id, "");
-          replyByConversation.delete(conversation.id);
-          mentionsByConversation.delete(conversation.id);
-          closeMentionPickerDom();
-          /* 消息发出去了：输入语境结束，清单不该还开着 */
-          plusMenuOpenIn.delete(conversation.id);
-          /* 「正在写的那一条」发出去了：附件随它归零（对照稿 resetDraft 的
-             「发完一条后归零」语义）。 */
-          attachmentsByConversation.delete(conversation.id);
+          // 未决期间可能已写下一条消息、添加新附件，或切换到另一个会话。
+          if (drafts.get(conversation.id) === originalDraft) {
+            drafts.delete(conversation.id);
+            if (selectedConversationId === conversation.id) closeMentionPickerDom();
+            plusMenuOpenIn.delete(conversation.id);
+          }
+          if (replyByConversation.get(conversation.id) === replyTo) replyByConversation.delete(conversation.id);
+          const remainingMentions = mentionsByConversation.get(conversation.id)?.filter((ref) => !mentions?.includes(ref));
+          if (remainingMentions?.length) mentionsByConversation.set(conversation.id, remainingMentions);
+          else mentionsByConversation.delete(conversation.id);
+          const remaining = attachmentsByConversation.get(conversation.id)?.filter((ref) => !staged.includes(ref));
+          if (remaining?.length) attachmentsByConversation.set(conversation.id, remaining);
+          else attachmentsByConversation.delete(conversation.id);
         } catch (cause) {
-          sendError = userFacingError(cause, "消息暂时无法发送，请稍后重试");
+          messageErrors.set(conversation.id, userFacingError(cause, "消息暂时无法发送，请稍后重试"));
         } finally {
-          if (!disposed) renderConversation();
+          pendingSends.delete(conversation.id);
+          if (!disposed && selectedConversationId === conversation.id) renderConversation();
         }
       });
       form.append(attach, input, mic, send);
@@ -1660,9 +1674,10 @@ export async function mountNiChatView(root: HTMLElement, options: NiChatViewOpti
       }
       composerArea.appendChild(composerMain);
     }
-    if (sendError) {
+    const composerError = sendError || messageErrors.get(conversation.id);
+    if (composerError) {
       const error = element("p", "ni-client-note");
-      error.textContent = sendError;
+      error.textContent = composerError;
       composerArea.appendChild(error);
     }
     conversationPane.append(header, mockNotice, messageList, composerArea, memberCard);
@@ -1931,8 +1946,10 @@ export async function mountNiChatView(root: HTMLElement, options: NiChatViewOpti
     const list = attachmentsByConversation.get(conversationId) ?? [];
     const current = list.find((attachment): attachment is Extract<ComposerAttachment, { kind: "context" }> => attachment.kind === "context");
     if (current) {
-      current.scope = (current.scope + 1) % CONTEXT_SCOPES.length;
-      current.scopeLabel = CONTEXT_SCOPES[current.scope].label;
+      const scope = (current.scope + 1) % CONTEXT_SCOPES.length;
+      attachmentsByConversation.set(conversationId, list.map((item) => item === current
+        ? { ...current, scope, scopeLabel: CONTEXT_SCOPES[scope].label }
+        : item));
     } else {
       attachmentsByConversation.set(conversationId, [
         ...list,

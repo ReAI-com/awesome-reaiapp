@@ -38,6 +38,7 @@
     "sttModelNeeded": "本机 SenseVoice 识别模型尚未就绪，请先在「语音输入法」中完成本地模型下载",
     "openPermissions": "前往开启权限",
     "openResources": "授权运行组件",
+    "ttsPlaybackFailed": "无法播放语音，请检查系统语音或切换合成引擎后重试",
     "errorRetry": "连接暂时中断 · 轻触圆环重试",
     "sessionResetToast": "已开启新一轮对话"
   },
@@ -75,11 +76,9 @@
     "sttProviderHint": "默认开启免手触连续收音与停顿自动检测，直接复用本机 SenseVoice 模型",
     "sttHostClips": "免手触连续收音 · 本地 SenseVoice (默认)",
     "sttVoicePlugin": "复用「语音输入法」单次转写服务",
-    "sttLanguage": "识别语种偏好",
+    "sttLanguage": "识别语种",
     "sttLanguageHint": "SenseVoice 原生支持中文及常见英文术语混说",
     "langAuto": "自动识别（中英混说）",
-    "langZh": "中文优先",
-    "langEn": "English",
     "localModelReuse": "免手触本地模型与麦克风说明",
     "localModelReuseHint": "直接共用宿主音频时间轴（自动兼容键盘近讲麦与系统麦克风热切换）与本机 SenseVoice-Int8 模型，开口说话停顿即自动发送。",
     "localModelBadge": "连续收音 · 本地优先",
@@ -106,8 +105,8 @@
     "moodHost": "跟随应用默认",
     "autoContinue": "多轮自动续听",
     "autoContinueHint": "AI 播报完当前回复后自动回到连续倾听态，保持自然交谈",
-    "bargeIn": "开口插话或轻触随时打断",
-    "bargeInHint": "AI 正在说话时直接开口插话或点击圆环，立即停止播报并转入倾听",
+    "bargeIn": "开口插话",
+    "bargeInHint": "本地 SenseVoice 可在播报时监听插话。所有识别通道均可轻触圆环打断。",
     "subtitles": "底部单行轻字幕",
     "subtitlesHint": "轻柔浮现当前识别话语与 AI 回复，关闭后保持纯粹声音互动",
     "resetSection": "重置",
@@ -129,6 +128,6 @@
     "aboutVersion": "当前版本",
     "aboutAppId": "插件标识",
     "aboutUrl": "开放平台详情",
-    "aboutHint": "可在浏览器打开上方开放平台地址查看应用详情与历史发布记录。"
+    "aboutHint": "未能打开浏览器。可再次点击「关于插件」重试，或复制上方地址查看应用详情。"
   }
 }

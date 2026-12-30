@@ -1,6 +1,6 @@
 {
   "name": "reai-ni-chat-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "reaiApp": {
@@ -12,7 +12,7 @@
     "build": "reai-app build .",
     "validate": "reai-app validate .",
     "test:contract": "reai-app contract-test . --host-api 1.1",
-    "pack": "reai-app pack . --out ni-chat-1.0.0.reaiapp"
+    "pack": "reai-app pack . --out ni-chat-1.0.1.reaiapp"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.0.0",
